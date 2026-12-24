@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Chat from './Chat.svelte';
+  import {providerNames,type Provider} from './lib/api';
   import { onMount } from 'svelte';
   import { listen } from '@tauri-apps/api/event';
   import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -40,6 +42,11 @@
   let edit = $state<TaskEdit | null>(null);
   let editTags = $state('');
   let editStart = $state('');
+  let category = $state('General');
+  function openPreferences(section='General'){
+    category=section;
+    if(snapshot) preferences=$state.snapshot(snapshot.settings);
+  }
   let preferences = $state<Settings | null>(null);
   let deleted = $state<Task | null>(null);
   let suggestions = $state<Task[] | null>(null);
@@ -84,8 +91,22 @@
   let habitDraft = $state({ name: '', cadence_days: 1 });
   let reviewNote = $state('');
   let reviewSynced = $state(false);
+  const reviewPageSize = 10;
+  let showReviewHistory = $state(false);
+  let visibleReviewCount = $state(reviewPageSize);
   let importPath = $state('');
   let dataNotice = $state('');
+  const shortcuts = [
+    ['Navigation palette', 'Ctrl/Cmd + K'],
+    ['Quick capture from another app', 'Ctrl/Cmd + Shift + Space'],
+    ['Focus capture', 'N'],
+    ['Focus search', '/'],
+    ['Select next task', 'J'],
+    ['Select previous task', 'K'],
+    ['Complete or reopen selected task', 'X'],
+    ['Edit selected task', 'E'],
+    ['Close current dialog', 'Esc'],
+  ];
   const views = [
     'Today',
     'Inbox',
@@ -94,11 +115,12 @@
     'Study',
     'Insights',
     'Completed',
+    'AI Chat',
   ];
-  const boardColumns: { label: string; statuses: Status[] }[] = [
-    { label: 'Backlog', statuses: ['inbox', 'todo'] },
-    { label: 'Doing', statuses: ['doing'] },
-    { label: 'Done', statuses: ['done'] },
+  const boardColumns: { label: string; target: Status; statuses: Status[] }[] = [
+    { label: 'Backlog', target: 'inbox', statuses: ['inbox', 'todo'] },
+    { label: 'Doing', target: 'doing', statuses: ['doing'] },
+    { label: 'Done', target: 'done', statuses: ['done'] },
   ];
   let tasks = $derived(
     (snapshot?.tasks ?? [])
@@ -115,6 +137,10 @@
           a.priority - b.priority || a.created_at.localeCompare(b.created_at),
       ),
   );
+  let previews = $derived(
+    view === 'Planner' && !search.trim() ? (snapshot?.recurrence_previews ?? []) : [],
+  );
+  let dayPreviews = $derived(previews.filter((p) => p.day === day));
   let visibleTasks = $derived(
     tasks.slice(Math.max(0, selected - 40), Math.max(80, selected + 40)),
   );
@@ -148,6 +174,11 @@
   let todayReview = $derived(
     snapshot?.daily_reviews.find((review) => review.day === snapshot?.today) ??
       null,
+  );
+  let reviewHistory = $derived(
+    showReviewHistory && view === 'Insights' && snapshot
+      ? dispatch({ command: 'list_daily_reviews' })
+      : null,
   );
   let weeklyStats = $derived(snapshot?.weekly_stats ?? null);
   let days = $derived(
@@ -605,7 +636,7 @@
     if (!snapshot) return;
     await run({
       command: 'save_settings',
-      input: { ...snapshot.settings, onboarded: true },
+      input: { ...$state.snapshot(snapshot.settings), onboarded: true },
     });
   }
   async function exportBackup(kind: 'json' | 'markdown') {
@@ -673,7 +704,7 @@
         event.target.isContentEditable)
     )
       return;
-    if (edit || preferences || palette) return;
+    if (edit || preferences || palette || view === 'AI Chat') return;
     if (event.key === '/') {
       event.preventDefault();
       searchInput?.focus();
@@ -863,7 +894,7 @@
         {#each views as item, index (item)}<button
             class:active={view === item}
             onclick={() => navigate(item)}
-            ><span class="nav-icon">{['☀', '▣', '▦', '◧', '◇', '◔', '✓'][index]}</span
+            ><span class="nav-icon">{['☀', '▣', '▦', '◧', '◇', '◔', '✓', '✦'][index]}</span
             >{item}{#if item === 'Inbox'}<span class="count"
                 >{snapshot?.tasks.filter(
                   (t) =>
@@ -881,7 +912,7 @@
       <div class="sidebar-bottom">
         <button
           onclick={() => {
-            if (snapshot) preferences = { ...snapshot.settings };
+            openPreferences();
           }}>⚙ <span>Preferences</span></button
         >
         <div class="local-status"><span></span> On your device. Yours.</div>
@@ -904,6 +935,12 @@
               This browser view does not save tasks.
             </p>
           </div>{/if}
+        {#if snapshot}
+          <div hidden={view !== 'AI Chat'}>
+            <Chat providers={snapshot.settings.providers} configure={()=>openPreferences('Providers')} {busy} {error} apply={async (input)=>Boolean(await run({command:'apply_draft', input}))}/>
+          </div>
+        {/if}
+        {#if view !== 'AI Chat'}
         <section class="page-heading">
           <div>
             <div class="eyebrow">
@@ -1080,19 +1117,18 @@
             class="week-strip"
             aria-label="Choose planner day"
           >
-            {#each days as d (d)}<button
+            {#each days as d (d)}
+              {@const count = (snapshot?.tasks.filter(
+                (t) => t.planned_day === d && t.status !== 'done' && t.status !== 'dropped',
+              ).length ?? 0) + previews.filter((p) => p.day === d).length}
+              <button
                 class:chosen={day === d}
                 onclick={() => {
                   day = d;
                   selected = 0;
                 }}
                 >{labelDay(d, true)}<span
-                  >{snapshot?.tasks.filter(
-                    (t) =>
-                      t.planned_day === d &&
-                      t.status !== 'done' &&
-                      t.status !== 'dropped',
-                  ).length ?? 0} tasks</span
+                  >{count} {count === 1 ? 'task' : 'tasks'}</span
                 ></button
               >{/each}
           </div>{/if}
@@ -1176,7 +1212,7 @@
                     class="subtle"
                     disabled={busy}
                     onclick={() => editProject(selectedProject!)}
-                    >Edit</button
+                    >Edit project</button
                   ><button
                     class="danger"
                     disabled={busy}
@@ -1185,9 +1221,15 @@
                   >
                 </div>
               </div>
+              {#if !projectTasks.some((task) => task.status !== 'dropped')}
+                <p class="muted">
+                  No tasks on this board. Open an existing task from Inbox or
+                  Planner, choose this project in the Project field, and save.
+                </p>
+              {/if}
               <div class="board">
                 {#each boardColumns as column (column.label)}
-                  <div class="board-column">
+                  <div class="board-column" role="group" aria-label={column.label}>
                     <h4>{column.label}</h4>
                     {#each projectTasks.filter((task) =>
                       column.statuses.includes(task.status),
@@ -1195,6 +1237,27 @@
                       <button class="board-task" onclick={() => openEdit(task)}
                         >{task.title}<small>{task.est_min}m</small></button
                       >
+                      <select
+                        class="board-status"
+                        aria-label={`Status for ${task.title}`}
+                        value={column.target}
+                        disabled={busy || !native}
+                        onchange={(event) => {
+                          const select = event.currentTarget;
+                          const status = select.value as Status;
+                          select.value = column.target;
+                          if (status !== column.target) {
+                            void run({
+                              command: 'set_task_status',
+                              input: { id: task.id, status },
+                            });
+                          }
+                        }}
+                      >
+                        {#each boardColumns as option (option.target)}
+                          <option value={option.target}>{option.label}</option>
+                        {/each}
+                      </select>
                     {/each}
                   </div>
                 {/each}
@@ -1627,6 +1690,72 @@
             aria-label="Focus, habits, stats, review and data"
           >
             <div class="panel">
+              <div class="section-title"><h2>End-of-day review</h2></div>
+              <textarea
+                bind:value={reviewNote}
+                rows="3"
+                aria-label="Daily review note"
+                placeholder="One line about today…"
+              ></textarea>
+              <div class="data-actions">
+                <button
+                  class="primary"
+                  disabled={busy || !native}
+                  onclick={saveReview}>Save review</button
+                >
+                <button
+                  disabled={!snapshot}
+                  aria-expanded={showReviewHistory}
+                  aria-controls="review-history"
+                  onclick={() => {
+                    showReviewHistory = !showReviewHistory;
+                    visibleReviewCount = reviewPageSize;
+                  }}>Review history</button
+                >
+              </div>
+              {#if todayReview}<p class="muted">
+                  Saved for {todayReview.day}.
+                </p>{/if}
+              <section
+                id="review-history"
+                class="review-history"
+                aria-label="Saved reviews"
+                hidden={!showReviewHistory}
+              >
+                {#if reviewHistory}
+                  {#await reviewHistory}
+                    <p class="muted" role="status">Loading reviews…</p>
+                  {:then result}
+                    {#if result.type === 'reviews'}
+                      {#if result.data.length}
+                        <ul>
+                          {#each result.data.slice(0, visibleReviewCount) as review (review.id)}
+                            <li>
+                              <time datetime={review.day}>{review.day}</time>
+                              <p>{review.note}</p>
+                            </li>
+                          {/each}
+                        </ul>
+                        {#if visibleReviewCount < result.data.length}
+                          <button onclick={() => (visibleReviewCount += reviewPageSize)}
+                            >Show older reviews</button
+                          >
+                        {/if}
+                      {:else}
+                        <p class="muted">
+                          Save your first review to start your history.
+                        </p>
+                      {/if}
+                    {/if}
+                  {:catch}
+                    <p role="alert">
+                      Couldn’t load reviews. Close and reopen review history to retry.
+                    </p>
+                  {/await}
+                {/if}
+              </section>
+            </div>
+            <div class="panel">
               <div class="section-title"><h2>Focus</h2></div>
               {#if activeFocus}
                 <div class="focus-active">
@@ -1771,25 +1900,6 @@
               {/if}
             </div>
             <div class="panel">
-              <div class="section-title"><h2>End-of-day review</h2></div>
-              <textarea
-                bind:value={reviewNote}
-                rows="3"
-                aria-label="Daily review note"
-                placeholder="One line about today…"
-              ></textarea>
-              <div class="data-actions">
-                <button
-                  class="primary"
-                  disabled={busy || !native}
-                  onclick={saveReview}>Save review</button
-                >
-              </div>
-              {#if todayReview}<p class="muted">
-                  Saved for {todayReview.day}.
-                </p>{/if}
-            </div>
-            <div class="panel">
               <div class="section-title"><h2>Data</h2></div>
               <div class="data-actions">
                 <button
@@ -1835,7 +1945,7 @@
                     ? 'Your focus today'
                     : view === 'Planner'
                       ? 'Day’s tasks'
-                      : view} <span>{tasks.length}</span>
+                      : view} <span>{tasks.length + dayPreviews.length}</span>
               </h2>
               <form
                 onsubmit={(e) => {
@@ -1858,7 +1968,7 @@
                   >{/if}
               </form>
             </div>
-            {#if !tasks.length}<div class="empty-state">
+            {#if !tasks.length && !dayPreviews.length}<div class="empty-state">
                 <div>✓</div>
                 <h3>
                   {view === 'Completed'
@@ -1941,6 +2051,15 @@
                         >Today ↗</button
                       >{/if}
                   </article>{/each}
+                {#each dayPreviews as preview (preview.task_id)}
+                  <div class="task-row" role="listitem">
+                    <span aria-hidden="true">↻</span>
+                    <div class="task-body">
+                      <strong class="task-title">{preview.title}</strong>
+                      <small class="task-meta">Repeat preview · Date depends on when you complete the previous task</small>
+                    </div>
+                  </div>
+                {/each}
               </div>
               {#if tasks.length > 80}<div class="pagination">
                   <button
@@ -1989,6 +2108,7 @@
             complete <kbd>E</kbd> edit</span
           ><span>Built for your day. Not your attention.</span>
         </footer>
+        {/if}
       </div>
     </main>
   </div>
@@ -2007,19 +2127,31 @@
         <h2>Where would you like to go?</h2>
         <button onclick={() => (palette = false)}>Esc</button>
       </div>
-      {#each views as item (item)}<button onclick={() => navigate(item)}
-          >{item}<span>↗</span></button
-        >{/each}<button
-        onclick={() => {
-          palette = false;
-          quickInput?.focus();
-        }}>New task <kbd>N</kbd></button
-      ><button
-        onclick={() => {
-          palette = false;
-          if (snapshot) preferences = { ...snapshot.settings };
-        }}>Preferences</button
-      >
+      <div class="palette-actions">
+        {#each views as item (item)}
+          <button onclick={() => navigate(item)}>{item}<span>↗</span></button>
+        {/each}
+        <button
+          onclick={() => {
+            palette = false;
+            quickInput?.focus();
+          }}>New task <kbd>N</kbd></button
+        >
+        <button
+          onclick={() => {
+            palette = false;
+            openPreferences();
+          }}>Preferences</button
+        >
+      </div>
+      <section class="palette-shortcuts" aria-label="Keyboard shortcuts">
+        <h3>Shortcuts</h3>
+        <dl>
+          {#each shortcuts as [action, keys] (keys)}
+            <div><dt>{action}</dt><dd><kbd>{keys}</kbd></dd></div>
+          {/each}
+        </dl>
+      </section>
     </div>
   </div>{/if}
 {#if edit}<div class="overlay">
@@ -2185,7 +2317,7 @@
           e.preventDefault();
           const result = await run({
             command: 'save_settings',
-            input: preferences!,
+            input: $state.snapshot(preferences!),
           });
           if (result) preferences = null;
         }}
@@ -2196,6 +2328,21 @@
             >Close</button
           >
         </div>
+        <div class="settings-layout">
+          <nav aria-label="Preference sections">
+            {#each ['General','Providers','Bridge'] as section (section)}
+              <button type="button" class:active={category===section} aria-pressed={category===section} onclick={()=>category=section}>{section}</button>
+            {/each}
+          </nav>
+          <div>
+          {#if category==='Providers'}
+            <h3>AI providers</h3>
+            <p>Install and sign in to each CLI in your terminal. Dayboard uses its default model and permissions.</p>
+            {#each Object.keys(providerNames) as key (key)}
+              <label class="provider-row"><input type="checkbox" value={key} bind:group={preferences.providers}/>{providerNames[key as Provider]} <code>{key}</code></label>
+            {/each}
+            <p class="muted">Only Send starts a CLI. It can use its configured tools and send or store your conversation externally. Enable only providers you trust.</p>
+          {:else if category==='General'}
         <p>Calendar dates and reminders use this timezone.</p>
         <label
           >IANA timezone<input
@@ -2251,6 +2398,7 @@
           Dayboard on login (packaged builds)</label
         >
         <p class="muted">Development builds skip the OS autostart entry.</p>
+        {:else}
         <fieldset class="bridge-settings">
           <legend>Jarvis bridge</legend>
           <label class="bridge-toggle"
@@ -2287,6 +2435,8 @@
             <code>/mcp</code>, <code>/events</code>. Off by default.
           </p>
         </fieldset>
+        {/if}
+        </div></div>
         <p class="muted">
           Global capture: Ctrl/Cmd + Shift + Space. Closing the window keeps
           reminders running in the tray. Use the tray menu to quit.

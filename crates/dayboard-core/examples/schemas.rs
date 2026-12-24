@@ -8,5 +8,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "docs/schemas/response.json",
         serde_json::to_string_pretty(&schemars::schema_for!(dayboard_core::model::Response))?,
     )?;
+    std::fs::write(
+        "docs/schemas/chat-request.json",
+        serde_json::to_string_pretty(&schemars::schema_for!(dayboard_core::model::ChatRequest))?,
+    )?;
+    std::fs::write(
+        "docs/schemas/chat-reply.json",
+        serde_json::to_string_pretty(&schemars::schema_for!(dayboard_core::model::ChatReply))?,
+    )?;
     Ok(())
 }

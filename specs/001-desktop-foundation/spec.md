@@ -8,6 +8,8 @@ Implement phases 0–2 as the first usable release, following the build plan's s
 
 ## User stories and acceptance
 
+Opening Find a command shows the keyboard shortcuts for navigation, global capture, capture and search focus, task selection, completion, editing and dialog dismissal.
+
 1. Capture (P1): enter a title with tags, p1–p4, estimates and local dates; save as Inbox or scheduled Todo. Restarting preserves it. Invalid input leaves the capture text intact and shows a useful error.
 2. Manage (P1): edit title, notes, priority, energy, estimate, actual minutes, tags and parent; complete, reopen, drop, soft-delete and restore. Every mutation records actor, timestamp, before and after atomically. Destructive dry-run does not mutate.
 3. Plan (P1): see Today, Inbox, Week and completed views; schedule by local date/time or drag onto a timeline; see count/minute caps, due and carried badges. Rollover advances unfinished past planned days exactly once per missed calendar day without changing the original due deadline.

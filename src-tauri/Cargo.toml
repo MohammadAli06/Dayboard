@@ -17,6 +17,7 @@ serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true
-tokio = { version = "1", features = ["time", "sync", "macros"] }
+tokio = { version = "1", features = ["time", "sync", "macros", "process", "io-util"] }
+tempfile = "3"
 [features]
 custom-protocol = ["tauri/custom-protocol"]

@@ -20,4 +20,8 @@ Projects/goals/templates/filters are typed JSON rows (`data` column) with a `del
 
 ## Validation
 
+The project board uses a typed status-only core command to avoid resubmitting task details or converting scheduled timestamps. Exercise the card selector and refreshed board in the frontend tests.
+
+Show task-linking guidance when the selected project has no tasks in its board columns.
+
 `cargo fmt --check`, `cargo test --workspace`, `cargo clippy --workspace --all-targets -D warnings`; frontend `npm test`, `npm run check`, `npm run lint`, `npm run build`; schema generation; native launch plus project/template/goal/filter smoke flow with UI Automation. A pre-existing database must reopen and gain the new tables without data loss.

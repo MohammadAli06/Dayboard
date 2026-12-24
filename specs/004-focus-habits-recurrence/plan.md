@@ -21,3 +21,11 @@ Focus sessions are rows with a nullable end; stop computes elapsed minutes and r
 ## Validation
 
 Rust tests for focus rollup and transactionality, habit streaks and duplicate rejection, each recurrence rule (including a short month), review upsert, stats, export/import round-trip with ID collisions, and migration. Frontend checks and DOM tests for the Insights view. Native UI Automation smoke: start/stop focus with a task, log a habit, save a review, run an export, and verify the created file plus responsiveness. Backups are verified by launching twice on different dates is impractical; the backup helper and prune logic are unit-tested.
+
+## Planner previews
+
+Derive dated previews in the Rust snapshot from live planned tasks using the existing recurrence function through local today +6. Render separately from actionable rows in Svelte. No database or completion changes.
+
+## Review history
+
+Expose the existing ordered SQLite review query through a typed read command in `crates/dayboard-core/src/lib.rs` and `model.rs`. Register it as read-only in the desktop and bridge dispatchers and regenerate the JSON schemas. In `src/App.svelte`, fetch history when opened under the Insights review editor. Show dated notes in batches of ten with a **Show older reviews** action. Refresh open history after the snapshot updates. Verify the command can read beyond the snapshot limit and the UI can reveal older multiline notes.

@@ -9,6 +9,7 @@
 - [x] T007 Build accessible Svelte Inbox/Today/Week/editor/settings/palette.
 - [x] T008 Add schema generator, contributor docs, license and cross-platform CI.
 - [x] T009 Run checks and fix failures; record unverified native/performance acceptance.
+- [x] T010 Show keyboard shortcuts in Find a command and test the reference and Escape dismissal.
 
 ## Acceptance still requiring a real desktop / CI
 

@@ -14,6 +14,8 @@ Local SQLite; typed Rust command enum and response schema; transactional event l
 
 ## Design
 
+Display shortcut keys alongside their actions in the existing command palette. Keep the reference visible beside navigation on wide screens and stack it on narrow screens.
+
 Store typed task JSON in tasks alongside indexed projection columns for planned_day, due_at, status and deleted state; tags in normalized tables and FTS titles/notes. Projection updates, FTS changes and audit entries share a transaction. Settings include IANA timezone and caps. UI sends a discriminated command and receives a typed response. A deterministic Planner trait leaves room for a future separate assistant.
 
 ## Validation

@@ -1,0 +1,1 @@
+- [x] User journeys, measurable outcomes, failure cases and privacy boundaries defined.

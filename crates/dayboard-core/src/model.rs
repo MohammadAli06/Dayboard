@@ -564,6 +564,8 @@ fn default_calibration_samples() -> u32 {
 }
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Settings {
+    #[serde(default)]
+    pub providers: Vec<Provider>,
     pub timezone: String,
     pub max_tasks: u32,
     pub max_minutes: u32,
@@ -597,6 +599,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            providers: vec![],
             timezone: "UTC".into(),
             max_tasks: 8,
             max_minutes: 360,
@@ -653,6 +656,7 @@ pub struct TaskEdit {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "command", content = "input", rename_all = "snake_case")]
 pub enum Command {
+    ApplyDraft(Draft),
     PingDb,
     Snapshot {
         search: Option<String>,
@@ -665,6 +669,10 @@ pub enum Command {
         parent_id: Option<String>,
     },
     UpdateTask(TaskEdit),
+    SetTaskStatus {
+        id: String,
+        status: Status,
+    },
     CompleteTask {
         id: String,
         completed: bool,
@@ -828,6 +836,7 @@ pub enum Command {
         day: Option<NaiveDate>,
         note: String,
     },
+    ListDailyReviews,
     CreateScheduleItem {
         title: String,
         kind: ScheduleKind,
@@ -973,7 +982,14 @@ pub struct Capacity {
     pub cap_minutes: u32,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct RecurrencePreview {
+    pub task_id: String,
+    pub title: String,
+    pub day: NaiveDate,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Snapshot {
+    pub recurrence_previews: Vec<RecurrencePreview>,
     pub tasks: Vec<Task>,
     pub settings: Settings,
     pub today: NaiveDate,
@@ -1027,6 +1043,7 @@ pub enum Response {
     Habit(Habit),
     HabitLog(HabitLog),
     Review(DailyReview),
+    Reviews(Vec<DailyReview>),
     ScheduleItem(ScheduleItem),
     ScheduleItems(Vec<ScheduleItem>),
     Occurrences(Vec<Occurrence>),
@@ -1039,4 +1056,37 @@ pub enum Response {
     PrepPlan(PrepPlan),
     WeekLoad(Vec<WeekLoadEntry>),
     Undone(UndoOutcome),
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Provider {
+    Codex,
+    Opencode,
+    Agy,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DraftProject {
+    pub name: String,
+    pub kind: ProjectKind,
+    pub tasks: Vec<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Draft {
+    pub projects: Vec<DraftProject>,
+    pub tasks: Vec<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ChatReply {
+    pub message: String,
+    pub draft: Option<Draft>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ChatRequest {
+    pub provider: Provider,
+    pub conversation: String,
 }

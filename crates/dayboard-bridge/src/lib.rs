@@ -78,6 +78,7 @@ impl Bridge {
                 | Command::ParseQuickAdd { .. }
                 | Command::PlanDay { .. }
                 | Command::ListScheduleItems
+                | Command::ListDailyReviews
                 | Command::ListOccurrences { .. }
                 | Command::ListAcademicEvents { .. }
                 | Command::GetDayStatus { .. }

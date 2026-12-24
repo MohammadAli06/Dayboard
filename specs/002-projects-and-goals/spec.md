@@ -17,6 +17,10 @@ Phases 4–7 remain deferred until they have their own specifications.
 
 ## User stories and acceptance
 
+Select Backlog, Doing or Done on a project task card to move it to that column. The task keeps its project and schedule, and its new status persists across relaunches. If saving fails, the card stays in its original column and the error is visible.
+
+An empty project board explains how to link an existing task through the task editor.
+
 1. Projects (P1): create, rename, change kind/status, set repo path and branch, soft-delete. Tasks can be linked to a project from the editor and appear in that project's backlog/doing/done board. Relaunching preserves every project and link.
 2. Goals (P1): create, edit and delete goals with a horizon, target date and note. A task can be linked to a goal; the goal shows `done / total` linked tasks and a percentage. Deleting a goal never deletes its tasks.
 3. Templates (P2): save a template with title, notes, estimate, priority, energy, tags and project; create a new Inbox task from it in one action. Templates are soft-deleted and recorded in the event log.

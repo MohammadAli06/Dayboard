@@ -74,7 +74,7 @@ For an isolated testing or portable data directory, set `DAYBOARD_DATA_DIR` to a
 
 The DB uses WAL, migrations and foreign keys. Mutations and audit events commit together. Deleted tasks are retained; task history can contain previous titles/notes. The database is **not encrypted**. To manually back up, quit through the tray and copy the database; while running, SQLite may also need its WAL file. Exports and rolling backups (newest seven) are written under `exports/` and `backups/` in the same app-data directory. Import is additive and skips IDs that already exist.
 
-The app makes no runtime network requests. Installing dependencies and building may download packages/tooling. `.gitignore` excludes databases, WALs, backups, exports, environment files, keys, build output and private agent state. Review `git status` before publishing; ignore rules cannot undo a secret already committed.
+Normal planning works offline. Optional AI Chat launches external CLIs that may use the network. Installing dependencies and building may download packages/tooling. `.gitignore` excludes databases, WALs, backups, exports, environment files, keys, build output and private agent state. Review `git status` before publishing; ignore rules cannot undo a secret already committed.
 
 ## Jarvis bridge (optional, off by default)
 
@@ -156,3 +156,11 @@ Phase 3 is implemented: projects with a board, repo/VS Code hand-off, local GitH
 Native webview suspension, fresh-machine installation on all three OSes, notification permissions, accessibility with a screen reader, and the plan's performance budgets need manual validation. Hidden UI avoids interval work, but this is not a claim that every OS suspends its webview. Task DOM rendering is bounded; snapshots currently load all task data, so very large archives need database pagination in a later performance pass. See [validation notes](docs/validation.md).
 
 MIT licensed. You can fork, modify and share it.
+
+## Optional AI Chat
+
+Install and sign in to Codex (codex), OpenCode (opencode) or Antigravity (agy) in your terminal. Make sure the desktop app can find the command on PATH. Restart Dayboard after changing PATH. In Preferences choose Providers, enable the CLIs you trust and save. No bridge or API key in Dayboard is required.
+
+Open AI Chat and select a provider. Try "Create a college project called Finals with two revision tasks for tomorrow and add Buy groceries today." Follow up to refine the proposal. Review the new projects, linked tasks and standalone tasks before selecting Save to Dayboard. Task strings use the normal quick-add parser at save time. Each proposal creates new items only, up to 100 per save.
+
+Send passes the current conversation, including previous drafts, to the selected CLI. Dayboard does not automatically include your board or save the transcript. Switching providers or starting a new chat clears the conversation in Dayboard. The CLI may use external services, tools, account credits and its own history. Antigravity receives the prompt as a process argument, which may be visible to local process monitors. Do not include secrets. A CLI error or invalid response leaves your input available to retry.

@@ -5,6 +5,7 @@ import {
   screen,
   waitFor,
   fireEvent,
+  within,
 } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import type { Command, Snapshot, Task } from './lib/api';
@@ -53,7 +54,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   snapshot = {
     tasks: [structuredClone(task)],
+    recurrence_previews: [],
     settings: {
+      providers: [],
       timezone: 'UTC',
       max_tasks: 8,
       max_minutes: 360,
@@ -136,6 +139,40 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 describe('desktop task flows', () => {
+  it('shows shortcut mappings in Find a command and closes with Escape', async () => {
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole('button', { name: /Find a command/i }));
+    const dialog = screen.getByRole('dialog', { name: 'Command palette' });
+    const shortcuts = within(dialog).getByRole('region', { name: 'Keyboard shortcuts' });
+    expect(Array.from(shortcuts.querySelectorAll('dt'), (term) => [
+      term.textContent, term.nextElementSibling?.textContent,
+    ])).toEqual([
+      ['Navigation palette', 'Ctrl/Cmd + K'],
+      ['Quick capture from another app', 'Ctrl/Cmd + Shift + Space'],
+      ['Focus capture', 'N'],
+      ['Focus search', '/'],
+      ['Select next task', 'J'],
+      ['Select previous task', 'K'],
+      ['Complete or reopen selected task', 'X'],
+      ['Edit selected task', 'E'],
+      ['Close current dialog', 'Esc'],
+    ]);
+    await user.keyboard('{Escape}');
+    expect(dialog.isConnected).toBe(false);
+  });
+
+  it('counts upcoming repeats and shows them as read-only in Planner', async () => {
+    snapshot.recurrence_previews = [{ task_id: task.id, title: task.title, day: '2026-11-05' }];
+    const user = userEvent.setup();
+    render(App);
+    await screen.findByText(task.title);
+    await user.click(screen.getByRole('button', { name: /Planner/ }));
+    await user.click(screen.getByRole('button', { name: /Thu.*1 task/i }));
+    expect(screen.getByText(/Repeat preview/)).toBeTruthy();
+    expect(screen.getByText(task.title).closest('[role="listitem"]')?.querySelector('button')).toBeNull();
+    expect(screen.queryByText('A little space to think.')).toBeNull();
+  });
   it('keeps unscheduled todo tasks reachable in the inbox', async () => {
     snapshot.tasks[0].planned_day = null;
     const user = userEvent.setup();
@@ -304,6 +341,62 @@ describe('desktop task flows', () => {
       },
     });
   });
+  it('moves a project card between columns and keeps its status when saving fails', async () => {
+    snapshot.projects = [
+      {
+        id: '01PROJECT',
+        name: 'Coursework',
+        kind: 'college',
+        repo_path: null,
+        branch: null,
+        status: 'active',
+        created_at: task.created_at,
+        deleted_at: null,
+      },
+    ];
+    snapshot.tasks[0].project_id = '01PROJECT';
+    let fail = true;
+    mocked.invoke.mockImplementation(
+      async (_name: string, { command }: { command: Command }) => {
+        if (command.command === 'set_task_status') {
+          if (fail) throw new Error('Database temporarily unavailable');
+          snapshot.tasks[0].status =
+            command.input.status === 'inbox' ? 'todo' : command.input.status;
+          return { type: 'task', data: structuredClone(snapshot.tasks[0]) };
+        }
+        return { type: 'snapshot', data: structuredClone(snapshot) };
+      },
+    );
+    const user = userEvent.setup();
+    render(App);
+    await screen.findByText(task.title);
+    await user.click(screen.getByRole('button', { name: /Projects/ }));
+    await user.click(screen.getByRole('button', { name: /Coursework/ }));
+    const statusIn = (column: string) =>
+      within(screen.getByRole('group', { name: column })).getByRole(
+        'combobox',
+        { name: `Status for ${task.title}` },
+      ) as HTMLSelectElement;
+
+    await user.selectOptions(statusIn('Backlog'), 'doing');
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Database temporarily unavailable',
+    );
+    expect(statusIn('Backlog').value).toBe('inbox');
+
+    fail = false;
+    for (const [from, to, status] of [
+      ['Backlog', 'Doing', 'doing'],
+      ['Doing', 'Done', 'done'],
+      ['Done', 'Backlog', 'inbox'],
+    ]) {
+      await user.selectOptions(statusIn(from), status);
+      await waitFor(() => expect(statusIn(to).value).toBe(status));
+      expect(mocked.invoke).toHaveBeenCalledWith('dispatch', {
+        command: { command: 'set_task_status', input: { id: task.id, status } },
+      });
+    }
+  });
   it('imports a GitHub issue URL through the core command', async () => {
     const user = userEvent.setup();
     render(App);
@@ -406,6 +499,37 @@ describe('desktop task flows', () => {
       }),
     );
   });
+  it('opens saved review notes and reveals older entries from Insights', async () => {
+    const user = userEvent.setup();
+    const reviews = Array.from({ length: 11 }, (_, index) => ({
+      id: `review-${index}`,
+      day: `2026-09-${20 - index}`,
+      note: index === 10 ? 'Oldest saved note\nOne more thought' : `Saved note ${index}`,
+      created_at: '2026-09-20T00:00:00Z',
+      deleted_at: null,
+    }));
+    const defaultInvoke = mocked.invoke.getMockImplementation()!;
+    mocked.invoke.mockImplementation(async (name, args) => {
+      if (args.command.command === 'list_daily_reviews')
+        return { type: 'reviews', data: reviews };
+      return defaultInvoke(name, args);
+    });
+    render(App);
+    await screen.findByText('Read a chapter');
+    await user.click(screen.getByRole('button', { name: /Insights/ }));
+    expect(mocked.invoke).not.toHaveBeenCalledWith('dispatch', {
+      command: { command: 'list_daily_reviews' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Review history' }));
+    expect(await screen.findByText('Saved note 0')).toBeTruthy();
+    expect(screen.getByText('2026-09-20')).toBeTruthy();
+    expect(screen.queryByText(/Oldest saved note/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Show older reviews' }));
+    expect(screen.getByText(/Oldest saved note/).textContent).toBe(
+      'Oldest saved note\nOne more thought',
+    );
+    expect(screen.getByText('2026-09-10')).toBeTruthy();
+  });
   it('saves a recurrence rule from the task editor', async () => {
     const user = userEvent.setup();
     render(App);
@@ -483,4 +607,43 @@ describe('desktop task flows', () => {
       command: { command: 'snapshot', input: { search: 'graph' } },
     });
   });
+});
+
+it('enables providers through Preferences without sending anything',async()=>{
+ const user=userEvent.setup();
+ render(App);
+ await screen.findByText(task.title);
+ await user.click(screen.getByRole('button',{name:/AI Chat/}));
+ await user.click(screen.getByText('Set up providers'));
+ await user.click(screen.getByRole('checkbox',{name:/Codex/}));
+ await user.click(screen.getByRole('checkbox',{name:/OpenCode/}));
+ await user.click(screen.getByText('Save preferences'));
+ expect(mocked.invoke).toHaveBeenCalledWith('dispatch',{command:{command:'save_settings',input:expect.objectContaining({providers:['codex','opencode']})}});
+ expect(mocked.invoke).not.toHaveBeenCalledWith('ask_provider',expect.anything());
+});
+it('keeps a failed chat input and only applies a reviewed draft once',async()=>{
+ snapshot.settings.providers=['codex','agy'];
+ const user=userEvent.setup();
+ render(App);
+ await screen.findByText(task.title);
+ await user.click(screen.getByRole('button',{name:/AI Chat/}));
+ const input=screen.getByRole('textbox',{name:'Message'});
+ await user.type(input,'Plan launch');
+ mocked.invoke.mockRejectedValueOnce('CLI unavailable');
+ await user.click(screen.getByText('Send'));
+ await screen.findByText('CLI unavailable');
+ expect((input as HTMLTextAreaElement).value).toBe('Plan launch');
+ const draft={projects:[{name:'Launch',kind:'coding',tasks:['Test app']}],tasks:[]};
+ mocked.invoke.mockResolvedValueOnce({message:'Review',draft});
+ await user.click(screen.getByText('Send'));
+ await screen.findByText('Test app');
+ expect(mocked.invoke).toHaveBeenCalledWith('ask_provider',{request:{provider:'codex',conversation:JSON.stringify([{role:'You',text:'Plan launch'}])}});
+ const approval={command:{command:'apply_draft',input:draft}};
+ expect(mocked.invoke).not.toHaveBeenCalledWith('dispatch',approval);
+ await user.click(screen.getByText('Save to Dayboard'));
+ expect(mocked.invoke).toHaveBeenCalledWith('dispatch',approval);
+ await screen.findByText('Saved to your workspace.');
+ expect(screen.queryByText('Save to Dayboard')).toBeNull();
+ await user.selectOptions(screen.getByLabelText('Chat provider'),'agy');
+ expect(screen.queryByText('Plan launch')).toBeNull();
 });

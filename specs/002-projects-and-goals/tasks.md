@@ -9,6 +9,8 @@
 - [x] T007 Add project/goal selectors and "save as template" to the task editor.
 - [x] T008 Extend tests for CRUD, soft delete, migration, progress, template expansion and issue parsing.
 - [x] T009 Regenerate schemas; run Rust/frontend checks and a native smoke flow.
+- [x] T010 Add and verify direct status changes on project task cards.
+- [x] T011 Explain how to link a task when the project board is empty.
 
 ## Manual acceptance still pending
 

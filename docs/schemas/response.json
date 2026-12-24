@@ -313,6 +313,25 @@
       "type": "object",
       "properties": {
         "data": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DailyReview"
+          }
+        },
+        "type": {
+          "type": "string",
+          "const": "reviews"
+        }
+      },
+      "required": [
+        "type",
+        "data"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "data": {
           "$ref": "#/$defs/ScheduleItem"
         },
         "type": {
@@ -1377,6 +1396,34 @@
         "tags"
       ]
     },
+    "Provider": {
+      "type": "string",
+      "enum": [
+        "codex",
+        "opencode",
+        "agy"
+      ]
+    },
+    "RecurrencePreview": {
+      "type": "object",
+      "properties": {
+        "day": {
+          "type": "string",
+          "format": "date"
+        },
+        "task_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "title",
+        "day"
+      ]
+    },
     "SavedFilter": {
       "type": "object",
       "properties": {
@@ -1574,6 +1621,13 @@
           "default": 5,
           "minimum": 0
         },
+        "providers": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provider"
+          }
+        },
         "timezone": {
           "type": "string"
         },
@@ -1699,6 +1753,12 @@
             "$ref": "#/$defs/Project"
           }
         },
+        "recurrence_previews": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecurrencePreview"
+          }
+        },
         "saved_filters": {
           "type": "array",
           "items": {
@@ -1777,6 +1837,7 @@
         }
       },
       "required": [
+        "recurrence_previews",
         "tasks",
         "settings",
         "today",

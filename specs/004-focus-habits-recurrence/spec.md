@@ -20,7 +20,7 @@ Phases 6–7 remain deferred.
 1. Focus (P1): start a focus or break session from the Insights view with an optional task and planned minutes. Only one session may be open. Stopping records the end time; a focus session adds its elapsed minutes to the linked task's actual minutes in one transaction. Relaunching preserves sessions.
 2. Habits (P1): create habits with a cadence (1–30 days), log them for today (once per day), delete them softly. The snapshot reports current streak, best streak and whether the habit is due. A duplicate same-day log is rejected.
 3. Recurrence (P1): set a rule on a task from the editor or quick-add. Completing it creates exactly one next occurrence with the same content and a next planned day: daily +1, weekdays skips the weekend, weekly +7, monthly +1 calendar month, every N days +N. The next task is a Todo with a due time and the rule preserved.
-4. Review (P2): save a one-line note for today (or a past day); saving again updates that day rather than duplicating.
+4. Review (P2): save a note for today (or a past day through the command layer). Saving again updates that day rather than duplicating. In Insights, open **Review history** beside the editor to read saved notes by date, newest first. Older notes are available even when they fall outside the recent snapshot. With no saved notes, the history explains what to do next.
 5. Stats (P2): the Insights view shows last-7-days completed/created/carried counts, focus minutes, estimate accuracy with sample count, and per-tag focus minutes/completed tasks.
 6. Data safety (P2): export JSON (complete, versioned) and Markdown to the app-data `exports/` folder and show the resulting path. Import a JSON export by path; existing IDs are skipped and a summary reports inserted counts. On startup, create at most one backup per day under `backups/` and keep the newest 7. No network is used.
 
@@ -35,3 +35,7 @@ Validation and writes stay in `dayboard-core`. Focus stop + task actual minutes,
 ## Out of scope
 
 Phase 6 bridge/MCP, Phase 7 updater/autostart, OS-level focus timers while the window is hidden, Markdown import.
+
+## Planner previews (US3)
+
+An active task planned today repeating every three days appears as a read-only preview on days +3 and +6 in the seven-day Planner. Each preview counts once and stays out of search, reminders and capacity. Assume completion on the planned day or today if overdue. Completing today replaces the first preview with a real task. Unplanned tasks have no preview.

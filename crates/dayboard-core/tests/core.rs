@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use dayboard_core::{model::*, parser, Core};
 fn now() -> DateTime<Utc> {
     "2026-11-02T10:00:00Z".parse().unwrap()
@@ -554,6 +554,52 @@ fn rollover_observes_timezone_calendar_day() {
     );
     assert_eq!(core.tasks().unwrap()[0].carried_count, 1);
 }
+#[test]
+fn setting_task_status_preserves_the_time_block_and_can_be_undone() {
+    let mut core = Core::memory().unwrap();
+    let task = create(&mut core, "Board task");
+    let mut edit = edit_for(&task);
+    edit.scheduled_local = Some("2026-11-02T11:00".into());
+    let Response::Task(scheduled) = core
+        .execute(Command::UpdateTask(edit), Actor::User, now())
+        .unwrap()
+    else {
+        panic!("expected scheduled task");
+    };
+    for (status, expected, completed_at) in [
+        (Status::Doing, Status::Doing, None),
+        (Status::Done, Status::Done, Some(now())),
+        (Status::Inbox, Status::Todo, None),
+    ] {
+        let Response::Task(moved) = core
+            .execute(
+                Command::SetTaskStatus {
+                    id: task.id.clone(),
+                    status,
+                },
+                Actor::User,
+                now(),
+            )
+            .unwrap()
+        else {
+            panic!("expected moved task");
+        };
+        assert_eq!(moved.status, expected);
+        assert_eq!(moved.completed_at, completed_at);
+        assert_eq!(moved.planned_day, scheduled.planned_day);
+        assert_eq!(moved.scheduled_start, scheduled.scheduled_start);
+        assert_eq!(moved.scheduled_end, scheduled.scheduled_end);
+    }
+    assert!(core.undo_last(Actor::User, now()).unwrap().is_some());
+    let Response::Snapshot(snapshot) = core
+        .execute(Command::Snapshot { search: None }, Actor::User, now())
+        .unwrap()
+    else {
+        panic!("expected snapshot");
+    };
+    assert_eq!(snapshot.tasks[0].status, Status::Done);
+}
+
 #[test]
 fn projects_goals_templates_and_filters_round_trip() {
     let mut core = Core::memory().unwrap();
@@ -1245,6 +1291,40 @@ fn recurring_task(core: &mut Core, title: &str, rule: &str) -> Task {
     task
 }
 #[test]
+fn planner_previews_follow_the_open_occurrence_without_writes() {
+    let mut core = Core::memory().unwrap();
+    let task = recurring_task(&mut core, "Read today", "every 3 days");
+    recurring_task(&mut core, "Inbox task", "daily");
+    let before = snapshot(&mut core);
+    assert_eq!(
+        before
+            .recurrence_previews
+            .iter()
+            .map(|p| p.day.to_string())
+            .collect::<Vec<_>>(),
+        ["2026-11-05", "2026-11-08"]
+    );
+    assert_eq!(core.tasks().unwrap().len(), 2);
+    core.execute(
+        Command::CompleteTask {
+            id: task.id,
+            completed: true,
+        },
+        Actor::User,
+        now(),
+    )
+    .unwrap();
+    let after = snapshot(&mut core);
+    assert_eq!(after.recurrence_previews.len(), 1);
+    assert_eq!(after.recurrence_previews[0].day.to_string(), "2026-11-08");
+    let next = after
+        .tasks
+        .iter()
+        .find(|t| t.id == after.recurrence_previews[0].task_id)
+        .unwrap();
+    assert_eq!(next.planned_day.unwrap().to_string(), "2026-11-05");
+}
+#[test]
 fn recurrence_creates_the_next_occurrence() {
     for (rule, completed_at, expected) in [
         ("daily", "2026-11-02T10:00:00Z", "2026-11-03"),
@@ -1280,6 +1360,33 @@ fn recurrence_creates_the_next_occurrence() {
         assert_eq!(next.status, Status::Todo);
     }
 }
+#[test]
+fn lists_reviews_newest_first_beyond_the_snapshot_limit() {
+    let mut core = Core::memory().unwrap();
+    let first_day: NaiveDate = "2026-10-01".parse().unwrap();
+    for offset in 0..31 {
+        core.execute(
+            Command::SaveDailyReview {
+                day: Some(first_day + chrono::Days::new(offset)),
+                note: format!("Note {offset}"),
+            },
+            Actor::User,
+            now(),
+        )
+        .unwrap();
+    }
+    let Response::Reviews(reviews) = core
+        .execute(Command::ListDailyReviews, Actor::User, now())
+        .unwrap()
+    else {
+        panic!("expected review history");
+    };
+    assert_eq!(reviews.len(), 31);
+    assert_eq!(reviews[0].note, "Note 30");
+    assert_eq!(reviews[30].day, first_day);
+    assert!(reviews.windows(2).all(|pair| pair[0].day > pair[1].day));
+}
+
 #[test]
 fn reviews_upsert_and_weekly_stats_are_derived() {
     let mut core = Core::memory().unwrap();
@@ -2273,4 +2380,51 @@ fn migration_from_v4_keeps_data_and_backfills_term() {
     let item = add_item(&mut core, "Backfilled", 1, "09:00", "10:00", None);
     assert_eq!(item.term_id, terms[0].id);
     assert_eq!(occurrences(&mut core, "2026-11-02", "2026-11-02").len(), 1);
+}
+
+#[test]
+fn chat_draft_links_tasks_and_rolls_back_on_error() {
+    let mut core = Core::memory().unwrap();
+    let mut draft = Draft {
+        projects: vec![DraftProject {
+            name: "Release".into(),
+            kind: ProjectKind::Coding,
+            tasks: vec!["Test tomorrow".into()],
+        }],
+        tasks: vec![" ".into()],
+    };
+    let before = core.event_count().unwrap();
+    assert!(core
+        .execute(Command::ApplyDraft(draft.clone()), Actor::Ui, now())
+        .is_err());
+    assert!(core.projects().unwrap().is_empty());
+    assert!(core.tasks().unwrap().is_empty());
+    assert_eq!(core.event_count().unwrap(), before);
+    draft.tasks = vec!["Walk".into()];
+    core.execute(Command::ApplyDraft(draft), Actor::Ui, now())
+        .unwrap();
+    let id = core.projects().unwrap()[0].id.clone();
+    let tasks = core.tasks().unwrap();
+    assert_eq!(tasks.len(), 2);
+    assert!(tasks
+        .iter()
+        .any(|t| t.project_id.as_ref() == Some(&id) && t.title == "Test"));
+    assert_eq!(core.event_count().unwrap(), before + 3);
+}
+
+#[test]
+fn providers_are_opt_in_and_survive_reopening() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("test.db");
+    let mut core = Core::open(&path).unwrap();
+    let mut settings = core.settings().unwrap();
+    assert!(settings.providers.is_empty());
+    settings.providers = vec![Provider::Codex, Provider::Agy, Provider::Opencode];
+    core.execute(Command::SaveSettings(settings.clone()), Actor::Ui, now())
+        .unwrap();
+    drop(core);
+    assert_eq!(
+        Core::open(&path).unwrap().settings().unwrap().providers,
+        settings.providers
+    );
 }

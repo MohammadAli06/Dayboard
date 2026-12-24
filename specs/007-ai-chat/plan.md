@@ -1,0 +1,2 @@
+# Design and constitution review
+Keep provider selection in audited Settings with a backward compatible default. Tauri checks consent and invokes fixed local CLI commands on demand in temporary directories. Use stdin for shim-safe input and restrictive modes. No network SDK or stored chat. Treat responses as untrusted typed data. Core applies only approved creations in one SQLite transaction using existing parsing, projections and audit. Svelte presents chat and nested preferences. Test rollback, links, consent and approval. Manual live CLI checks require signed-in accounts.

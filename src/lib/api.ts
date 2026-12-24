@@ -328,7 +328,15 @@ export interface ImportSummary {
   dismissed_conflicts: number;
   skipped: number;
 }
+export const providerNames = {codex:'Codex',opencode:'OpenCode',agy:'Antigravity (agy)'};
+export type Provider = keyof typeof providerNames;
+export interface Draft { projects:{name:string;kind:ProjectKind;tasks:string[]}[]; tasks:string[] }
+export interface ChatReply {message:string; draft:Draft|null}
+export function askProvider(provider:Provider,conversation:string){
+ return invoke<ChatReply>('ask_provider',{request:{provider,conversation}});
+}
 export interface Settings {
+  providers: Provider[];
   timezone: string;
   max_tasks: number;
   max_minutes: number;
@@ -348,6 +356,7 @@ export interface Settings {
   calibration_min_samples: number;
 }
 export interface Snapshot {
+  recurrence_previews: { task_id: string; title: string; day: string }[];
   tasks: Task[];
   settings: Settings;
   today: string;
@@ -405,6 +414,7 @@ export type TaskEdit = Pick<
   | 'planned_day'
 > & { due_local: string | null; scheduled_local: string | null };
 export type Command =
+  | {command:"apply_draft";input:Draft}
   | { command: 'ping_db' }
   | { command: 'snapshot'; input: { search: string | null } }
   | {
@@ -412,6 +422,7 @@ export type Command =
       input: { text: string; parent_id: string | null };
     }
   | { command: 'update_task'; input: TaskEdit }
+  | { command: 'set_task_status'; input: { id: string; status: Status } }
   | { command: 'complete_task'; input: { id: string; completed: boolean } }
   | { command: 'delete_task'; input: { id: string; dry_run: boolean } }
   | { command: 'restore_task'; input: { id: string } }
@@ -559,6 +570,7 @@ export type Command =
       input: { habit_id: string; day: string | null };
     }
   | { command: 'delete_habit'; input: { id: string } }
+  | { command: 'list_daily_reviews' }
   | {
       command: 'save_daily_review';
       input: { day: string | null; note: string };
@@ -707,6 +719,7 @@ export type Response =
   | { type: 'habit'; data: Habit }
   | { type: 'habit_log'; data: HabitLog }
   | { type: 'review'; data: DailyReview }
+  | { type: 'reviews'; data: DailyReview[] }
   | { type: 'task_scheduled'; data: TaskScheduled }
   | { type: 'schedule_item'; data: ScheduleItem }
   | { type: 'schedule_items'; data: ScheduleItem[] }

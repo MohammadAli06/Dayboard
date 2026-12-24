@@ -140,6 +140,33 @@ fn next_occurrence_day(rule: &str, from: NaiveDate) -> Option<NaiveDate> {
     }
 }
 
+fn recurrence_previews(tasks: &[Task], today: NaiveDate) -> Vec<RecurrencePreview> {
+    let end = today + chrono::Duration::days(6);
+    let mut previews = Vec::new();
+    for task in tasks.iter().filter(|task| task.status.active()) {
+        let (Some(planned), Some(rule)) = (task.planned_day, task.recurrence_rule.as_deref())
+        else {
+            continue;
+        };
+        let mut base = planned.max(today);
+        while base < end {
+            let Some(day) = next_occurrence_day(rule, base) else {
+                break;
+            };
+            if day <= base || day > end {
+                break;
+            }
+            previews.push(RecurrencePreview {
+                task_id: task.id.clone(),
+                title: task.title.clone(),
+                day,
+            });
+            base = day;
+        }
+    }
+    previews
+}
+
 fn recurring_task(
     task: &Task,
     rule: &str,
@@ -664,6 +691,42 @@ impl Core {
     fn saved_filter(&self, id: &str) -> Result<SavedFilter> {
         self.load_one("SELECT data FROM saved_filters WHERE id=?1", id, "Filter")
     }
+    fn quick_task(
+        p: ParsedTask,
+        parent_id: Option<String>,
+        project_id: Option<String>,
+        now: DateTime<Utc>,
+    ) -> Task {
+        Task {
+            id: ulid::Ulid::new().to_string(),
+            title: p.title,
+            notes: String::new(),
+            status: if p.planned_day.is_some() {
+                Status::Todo
+            } else {
+                Status::Inbox
+            },
+            priority: p.priority,
+            energy: p.energy,
+            est_min: p.est_min,
+            actual_min: 0,
+            due_at: p.due_at,
+            planned_day: p.planned_day,
+            scheduled_start: None,
+            scheduled_end: None,
+            parent_id,
+            project_id,
+            goal_id: None,
+            dsa_problem_id: None,
+            recurrence_rule: p.recurrence,
+            tags: p.tags,
+            carried_count: 0,
+            created_at: now,
+            completed_at: None,
+            deleted_at: None,
+            reminded_at: None,
+        }
+    }
     pub fn execute(
         &mut self,
         command: Command,
@@ -677,6 +740,69 @@ impl Core {
             .map_err(|_| Error::Validation("Invalid IANA timezone".into()))?;
         let today = now.with_timezone(&tz).date_naive();
         match command {
+            Command::ApplyDraft(draft) => {
+                let count = draft.tasks.len()
+                    + draft
+                        .projects
+                        .iter()
+                        .map(|p| 1 + p.tasks.len())
+                        .sum::<usize>();
+                if !(1..=100).contains(&count) {
+                    return Err(Error::Validation(
+                        "Draft must contain 1 to 100 items".into(),
+                    ));
+                }
+                let tx = self.conn.transaction()?;
+                let mut tasks = vec![];
+                let mut add = |text: String, project_id: Option<String>| -> Result<()> {
+                    let task =
+                        Self::quick_task(parser::parse(&text, now, tz)?, None, project_id, now);
+                    Self::persist(&tx, &task)?;
+                    Self::event(
+                        &tx,
+                        actor,
+                        "task",
+                        "create_task",
+                        &task.id,
+                        None,
+                        Some(&task),
+                        now,
+                    )?;
+                    tasks.push(task);
+                    Ok(())
+                };
+                for item in draft.projects {
+                    let project = Project {
+                        id: ulid::Ulid::new().to_string(),
+                        name: validate_text(&item.name, 200, "project name")?,
+                        kind: item.kind,
+                        repo_path: None,
+                        branch: None,
+                        status: ProjectStatus::Active,
+                        created_at: now,
+                        deleted_at: None,
+                    };
+                    Self::persist_project(&tx, &project)?;
+                    Self::event(
+                        &tx,
+                        actor,
+                        "project",
+                        "create_project",
+                        &project.id,
+                        None,
+                        Some(&project),
+                        now,
+                    )?;
+                    for text in item.tasks {
+                        add(text, Some(project.id.clone()))?;
+                    }
+                }
+                for text in draft.tasks {
+                    add(text, None)?;
+                }
+                tx.commit()?;
+                Ok(Response::Tasks(tasks))
+            }
             Command::PingDb => Ok(Response::Pong(self.conn.query_row(
                 "SELECT sqlite_version()",
                 [],
@@ -823,6 +949,7 @@ impl Core {
                     .cloned()
                     .collect();
                 Ok(Response::Snapshot(Box::new(Snapshot {
+                    recurrence_previews: recurrence_previews(&tasks, today),
                     capacity: planner::capacity(
                         &all,
                         today,
@@ -869,35 +996,7 @@ impl Core {
                         return Err(Error::Validation("Parent was deleted".into()));
                     }
                 }
-                let task = Task {
-                    id: ulid::Ulid::new().to_string(),
-                    title: p.title,
-                    notes: String::new(),
-                    status: if p.planned_day.is_some() {
-                        Status::Todo
-                    } else {
-                        Status::Inbox
-                    },
-                    priority: p.priority,
-                    energy: p.energy,
-                    est_min: p.est_min,
-                    actual_min: 0,
-                    due_at: p.due_at,
-                    planned_day: p.planned_day,
-                    scheduled_start: None,
-                    scheduled_end: None,
-                    parent_id,
-                    project_id: None,
-                    goal_id: None,
-                    dsa_problem_id: None,
-                    recurrence_rule: p.recurrence,
-                    tags: p.tags,
-                    carried_count: 0,
-                    created_at: now,
-                    completed_at: None,
-                    deleted_at: None,
-                    reminded_at: None,
-                };
+                let task = Self::quick_task(p, parent_id, None, now);
                 self.save(None, &task, actor, "create_task", now)?;
                 Ok(Response::Task(task))
             }
@@ -987,6 +1086,23 @@ impl Core {
                 } else {
                     Ok(Response::TaskScheduled(TaskScheduled { task, overlap }))
                 }
+            }
+            Command::SetTaskStatus { id, status } => {
+                let before = self.task(&id)?;
+                Self::ensure_live(&before)?;
+                let mut task = before.clone();
+                task.status = if status == Status::Inbox && task.planned_day.is_some() {
+                    Status::Todo
+                } else {
+                    status
+                };
+                task.completed_at = if task.status == Status::Done {
+                    before.completed_at.or(Some(now))
+                } else {
+                    None
+                };
+                self.save(Some(&before), &task, actor, "update_task", now)?;
+                Ok(Response::Task(task))
             }
             Command::CompleteTask { id, completed } => {
                 let before = self.task(&id)?;
@@ -1706,6 +1822,7 @@ impl Core {
                 self.save_habit(Some(&before), &habit, actor, "delete_habit", now)?;
                 Ok(Response::Habit(habit))
             }
+            Command::ListDailyReviews => Ok(Response::Reviews(self.daily_reviews()?)),
             Command::SaveDailyReview { day, note } => {
                 let day = day.unwrap_or_else(|| now.with_timezone(&tz).date_naive());
                 if day > today {
@@ -1812,6 +1929,17 @@ impl Core {
         tx.execute("INSERT INTO events(id,ts,actor,entity,entity_id,action,payload) VALUES(?1,?2,?3,?4,?5,?6,?7)", params![ulid::Ulid::new().to_string(),now.to_rfc3339(),serde_json::to_value(actor)?.as_str().unwrap(),entity,id,action,serde_json::to_string(&serde_json::json!({"before":before,"after":after}))?])?;
         Ok(())
     }
+    fn persist_project(tx: &Transaction<'_>, project: &Project) -> Result<()> {
+        tx.execute(
+            "INSERT INTO projects(id,data,deleted) VALUES(?1,?2,?3) ON CONFLICT(id) DO UPDATE SET data=excluded.data,deleted=excluded.deleted",
+            params![
+                project.id,
+                serde_json::to_string(project)?,
+                project.deleted_at.is_some()
+            ],
+        )?;
+        Ok(())
+    }
     fn save_project(
         &mut self,
         before: Option<&Project>,
@@ -1821,14 +1949,7 @@ impl Core {
         now: DateTime<Utc>,
     ) -> Result<()> {
         let tx = self.conn.transaction()?;
-        tx.execute(
-            "INSERT INTO projects(id,data,deleted) VALUES(?1,?2,?3) ON CONFLICT(id) DO UPDATE SET data=excluded.data,deleted=excluded.deleted",
-            params![
-                project.id,
-                serde_json::to_string(project)?,
-                project.deleted_at.is_some()
-            ],
-        )?;
+        Self::persist_project(&tx, project)?;
         Self::event(
             &tx,
             actor,

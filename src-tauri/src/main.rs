@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod chat;
 use chrono::{TimeZone, Utc};
 use dayboard_core::{
     model::{Actor, Command, ImportSummary, Response, WakeupKind},
@@ -27,6 +28,7 @@ async fn dispatch(
             | Command::ParseQuickAdd { .. }
             | Command::PlanDay { .. }
             | Command::ListScheduleItems
+            | Command::ListDailyReviews
             | Command::ListOccurrences { .. }
             | Command::ListAcademicEvents { .. }
             | Command::GetDayStatus { .. }
@@ -324,6 +326,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, event| { if event.state() == ShortcutState::Pressed { show(app, "capture"); } }).build())
         .invoke_handler(tauri::generate_handler![
             dispatch,
+            chat::ask_provider,
             open_in_vscode,
             export_data,
             import_data

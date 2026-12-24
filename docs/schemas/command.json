@@ -7,6 +7,22 @@
       "properties": {
         "command": {
           "type": "string",
+          "const": "apply_draft"
+        },
+        "input": {
+          "$ref": "#/$defs/Draft"
+        }
+      },
+      "required": [
+        "command",
+        "input"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
           "const": "ping_db"
         }
       },
@@ -101,6 +117,34 @@
         },
         "input": {
           "$ref": "#/$defs/TaskEdit"
+        }
+      },
+      "required": [
+        "command",
+        "input"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "const": "set_task_status"
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "status": {
+              "$ref": "#/$defs/Status"
+            }
+          },
+          "required": [
+            "id",
+            "status"
+          ]
         }
       },
       "required": [
@@ -1278,6 +1322,18 @@
       "properties": {
         "command": {
           "type": "string",
+          "const": "list_daily_reviews"
+        }
+      },
+      "required": [
+        "command"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
           "const": "create_schedule_item"
         },
         "input": {
@@ -2153,6 +2209,51 @@
         "other"
       ]
     },
+    "Draft": {
+      "type": "object",
+      "properties": {
+        "projects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DraftProject"
+          }
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "projects",
+        "tasks"
+      ]
+    },
+    "DraftProject": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ProjectKind"
+        },
+        "name": {
+          "type": "string"
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "kind",
+        "tasks"
+      ]
+    },
     "DsaDifficulty": {
       "type": "string",
       "enum": [
@@ -2196,6 +2297,14 @@
         "active",
         "paused",
         "archived"
+      ]
+    },
+    "Provider": {
+      "type": "string",
+      "enum": [
+        "codex",
+        "opencode",
+        "agy"
       ]
     },
     "ScheduleKind": {
@@ -2282,6 +2391,13 @@
           "format": "uint32",
           "default": 5,
           "minimum": 0
+        },
+        "providers": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provider"
+          }
         },
         "timezone": {
           "type": "string"
