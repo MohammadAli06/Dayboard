@@ -340,6 +340,10 @@ fn main() {
             let remaining = core.today_count(Utc::now()).unwrap_or(0);
             let changed = Arc::new(tokio::sync::Notify::new());
             app.manage(State {core: tokio::sync::Mutex::new(core), changed: changed.clone(), data_dir: data.clone()});
+            // Bundled pages can invoke dispatch immediately, even during setup.
+            for window in &app.config().app.windows {
+                tauri::WebviewWindowBuilder::from_config(app, window)?.build()?;
+            }
             let open = tauri::menu::MenuItem::with_id(app, "open", "Open Dayboard", true, None::<&str>)?;
             let capture = tauri::menu::MenuItem::with_id(app, "capture", "Quick capture", true, None::<&str>)?;
             let quit = tauri::menu::MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
@@ -446,4 +450,17 @@ fn main() {
         })
         .on_window_event(|window, event| { if let tauri::WindowEvent::CloseRequested { api, .. } = event { api.prevent_close(); let _ = window.hide(); } })
         .run(tauri::generate_context!()).expect("Dayboard failed to start");
+}
+
+#[test]
+fn windows_wait_for_command_state() {
+    let config: serde_json::Value =
+        serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+    let windows = config["app"]["windows"].as_array().unwrap();
+    for label in ["main", "capture"] {
+        assert!(windows.iter().any(|window| window["label"] == label));
+    }
+    for window in windows {
+        assert_eq!(window["create"], false, "early startup for {window}");
+    }
 }

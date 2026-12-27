@@ -12,3 +12,8 @@
 - [ ] A001 Validate the autostart entry in a packaged build on Windows, macOS and Linux.
 - [ ] A002 Build and install on a clean VM; sign Windows and notarize macOS.
 - [ ] A003 Enable the Tauri updater once an update endpoint and signing key are provided.
+
+## Windows startup fix
+
+- [x] T007 Defer window creation until command state is registered and test both window configurations.
+- [x] T008 Check Preferences and AI Chat in the release executable on first launch and restart.

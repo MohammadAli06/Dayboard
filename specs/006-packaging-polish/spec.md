@@ -29,3 +29,7 @@ Registry/file errors surface as a UI error and do not crash the app. The dev-bui
 ## Out of scope
 
 Updater network calls, signing keys, notarization credentials, a hosted update manifest, clean-VM install/uninstall, and claiming the original cold-start/RAM/query budgets are met.
+
+## Packaged startup
+
+On first launch and restart, both windows must have access to command state before their first request. Preferences opens with saved settings and AI Chat shows provider setup when no provider is enabled.

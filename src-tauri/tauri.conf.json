@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Dayboard",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "dev.dayboard.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -12,6 +12,7 @@
   "app": {
     "windows": [
       {
+        "create": false,
         "label": "main",
         "title": "Dayboard",
         "width": 1180,
@@ -21,6 +22,7 @@
         "dragDropEnabled": false
       },
       {
+        "create": false,
         "label": "capture",
         "title": "Quick capture",
         "url": "index.html?capture=1",

@@ -20,3 +20,7 @@ Autostart is implemented without a new dependency: `reg.exe` for the Windows per
 ## Validation
 
 `cargo fmt`, `cargo clippy -D warnings`, workspace tests; frontend checks/tests/build; run `npm run bench:core` and record p50/p95/open on this machine; native launch checks the welcome card and that enabling autostart in a dev build writes no registry entry. Installer/signing/updater claims remain deferred until credentials and a clean VM are available.
+
+## Startup ordering
+
+Disable automatic creation of both configured windows. After registering the initialized core with Tauri, build the windows from their original configurations. Test the configuration and exercise Preferences and AI Chat in the release executable with an isolated data directory.
