@@ -1,0 +1,1 @@
+- [x] Testable consent, privacy, recovery and user outcomes. Scope and assumptions explicit.

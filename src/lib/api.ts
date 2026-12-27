@@ -336,6 +336,7 @@ export function askProvider(provider:Provider,conversation:string){
  return invoke<ChatReply>('ask_provider',{request:{provider,conversation}});
 }
 export interface Settings {
+  voice_typing: boolean;
   providers: Provider[];
   timezone: string;
   max_tasks: number;
@@ -735,6 +736,12 @@ export type Response =
   | { type: 'undone'; data: Undone }
   | { type: 'pong'; data: string };
 export const native = isTauri();
+export function supportsVoiceTyping() {
+  return native && /Windows/i.test(navigator.userAgent);
+}
+export function startVoiceTyping() {
+  return invoke<void>('start_voice_typing');
+}
 export async function dispatch(command: Command): Promise<Response> {
   if (!native)
     throw new Error(

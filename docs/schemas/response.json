@@ -1631,6 +1631,10 @@
         "timezone": {
           "type": "string"
         },
+        "voice_typing": {
+          "type": "boolean",
+          "default": false
+        },
         "work_end": {
           "type": "integer",
           "format": "uint8",

@@ -1,0 +1,1 @@
+Windows Voice Typing follows Windows input language and microphone selection. Prefer its visible permission and stop UI over a separate recorder. See https://support.microsoft.com/en-us/accessibility/windows/use-voice-typing-to-talk-instead-of-type-on-your-pc

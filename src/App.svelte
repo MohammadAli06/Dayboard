@@ -9,6 +9,7 @@
     exportData,
     importData,
     native,
+    supportsVoiceTyping,
     openInVscode,
     type Snapshot,
     type Task,
@@ -937,7 +938,7 @@
           </div>{/if}
         {#if snapshot}
           <div hidden={view !== 'AI Chat'}>
-            <Chat providers={snapshot.settings.providers} configure={()=>openPreferences('Providers')} {busy} {error} apply={async (input)=>Boolean(await run({command:'apply_draft', input}))}/>
+            <Chat voiceTyping={snapshot.settings.voice_typing} providers={snapshot.settings.providers} configure={()=>openPreferences('Providers')} {busy} {error} apply={async (input)=>Boolean(await run({command:'apply_draft', input}))}/>
           </div>
         {/if}
         {#if view !== 'AI Chat'}
@@ -2342,6 +2343,11 @@
               <label class="provider-row"><input type="checkbox" value={key} bind:group={preferences.providers}/>{providerNames[key as Provider]} <code>{key}</code></label>
             {/each}
             <p class="muted">Only Send starts a CLI. It can use its configured tools and send or store your conversation externally. Enable only providers you trust.</p>
+            {#if supportsVoiceTyping()}
+              <h3>Voice input</h3>
+              <label class="provider-row"><input type="checkbox" bind:checked={preferences.voice_typing} />Allow Windows voice typing in chat</label>
+              <p class="muted">The mic opens Windows voice typing (Win+H) with your Windows microphone and input language. Windows may send audio to Microsoft for recognition. Dayboard only receives text. Check Microphone and Speech in Windows privacy settings if needed.</p>
+            {/if}
           {:else if category==='General'}
         <p>Calendar dates and reminders use this timezone.</p>
         <label

@@ -2419,10 +2419,20 @@ fn providers_are_opt_in_and_survive_reopening() {
     let mut core = Core::open(&path).unwrap();
     let mut settings = core.settings().unwrap();
     assert!(settings.providers.is_empty());
+    assert!(!settings.voice_typing);
+    let mut legacy = serde_json::to_value(&settings).unwrap();
+    legacy.as_object_mut().unwrap().remove("voice_typing");
+    assert!(
+        !serde_json::from_value::<dayboard_core::model::Settings>(legacy)
+            .unwrap()
+            .voice_typing
+    );
+    settings.voice_typing = true;
     settings.providers = vec![Provider::Codex, Provider::Agy, Provider::Opencode];
     core.execute(Command::SaveSettings(settings.clone()), Actor::Ui, now())
         .unwrap();
     drop(core);
+    assert!(Core::open(&path).unwrap().settings().unwrap().voice_typing);
     assert_eq!(
         Core::open(&path).unwrap().settings().unwrap().providers,
         settings.providers

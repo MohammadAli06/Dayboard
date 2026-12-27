@@ -164,3 +164,11 @@ Install and sign in to Codex (codex), OpenCode (opencode) or Antigravity (agy) i
 Open AI Chat and select a provider. Try "Create a college project called Finals with two revision tasks for tomorrow and add Buy groceries today." Follow up to refine the proposal. Review the new projects, linked tasks and standalone tasks before selecting Save to Dayboard. Task strings use the normal quick-add parser at save time. Each proposal creates new items only, up to 100 per save.
 
 Send passes the current conversation, including previous drafts, to the selected CLI. Dayboard does not automatically include your board or save the transcript. Switching providers or starting a new chat clears the conversation in Dayboard. The CLI may use external services, tools, account credits and its own history. Antigravity receives the prompt as a process argument, which may be visible to local process monitors. Do not include secrets. A CLI error or invalid response leaves your input available to retry.
+
+### Windows voice typing
+
+In **Preferences > Providers**, enable a chat provider and **Allow Windows voice typing in chat**, then save. The setting starts off, including after an upgrade. In AI Chat, click the microphone next to Send. Without permission the button opens the setup page. With permission it focuses Message and opens Windows voice typing (Win+H). Stop with the Windows microphone or Win+H, review the text and choose Send when ready.
+
+Windows uses its configured microphone and active input language (Win+Space to switch). Check Windows privacy settings for Microphone and Speech if blocked. Windows may send audio to Microsoft and require internet access. Dayboard receives text and stores no audio. Turning off the Dayboard preference prevents future launches from its button. Windows controls any active session.
+
+[Windows voice typing help](https://support.microsoft.com/en-us/accessibility/windows/use-voice-typing-to-talk-instead-of-type-on-your-pc)

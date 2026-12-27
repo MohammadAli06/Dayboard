@@ -57,6 +57,7 @@ beforeEach(() => {
     recurrence_previews: [],
     settings: {
       providers: [],
+      voice_typing: false,
       timezone: 'UTC',
       max_tasks: 8,
       max_minutes: 360,
@@ -646,4 +647,44 @@ it('keeps a failed chat input and only applies a reviewed draft once',async()=>{
  expect(screen.queryByText('Save to Dayboard')).toBeNull();
  await user.selectOptions(screen.getByLabelText('Chat provider'),'agy');
  expect(screen.queryByText('Plan launch')).toBeNull();
+});
+
+describe('Windows voice typing', () => {
+  beforeEach(() => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0');
+    snapshot.settings.providers = ['codex'];
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('opens consent settings before enabling the shortcut', async () => {
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole('button', { name: /AI Chat/ }));
+    await user.click(screen.getByLabelText('Set up voice typing'));
+    await user.click(screen.getByLabelText(/Allow Windows voice typing/));
+    await user.click(screen.getByText('Save preferences'));
+    expect(mocked.invoke).toHaveBeenCalledWith('dispatch', {
+      command: { command: 'save_settings', input: expect.objectContaining({ voice_typing: true }) },
+    });
+    expect(mocked.invoke).not.toHaveBeenCalledWith('start_voice_typing');
+  });
+
+  it('focuses the draft and keeps text on failure without sending', async () => {
+    snapshot.settings.voice_typing = true;
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole('button', { name: /AI Chat/ }));
+    const input = screen.getByLabelText('Message') as HTMLTextAreaElement;
+    await user.type(input, 'Keep this');
+    mocked.invoke.mockRejectedValueOnce('Shortcut unavailable');
+    await user.click(screen.getByLabelText('Dictate message'));
+    await screen.findByText('Shortcut unavailable');
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('Keep this');
+    mocked.invoke.mockResolvedValueOnce(undefined);
+    await user.click(screen.getByLabelText('Dictate message'));
+    await screen.findByText(/Stop with the Windows mic/);
+    expect(mocked.invoke).toHaveBeenCalledWith('start_voice_typing');
+    expect(mocked.invoke).not.toHaveBeenCalledWith('ask_provider', expect.anything());
+  });
 });

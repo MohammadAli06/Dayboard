@@ -319,6 +319,73 @@ fn remaining_icon(count: usize) -> tauri::image::Image<'static> {
     }
     tauri::image::Image::new_owned(pixels, 32, 32)
 }
+#[tauri::command]
+async fn start_voice_typing(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, State>,
+) -> Result<(), String> {
+    let settings = state
+        .core
+        .lock()
+        .await
+        .settings()
+        .map_err(|e| e.to_string())?;
+    if window.label() != "main" || !settings.voice_typing || settings.providers.is_empty() {
+        return Err(
+            "Enable a provider and Windows voice typing in Preferences > Providers.".into(),
+        );
+    }
+    #[cfg(windows)]
+    return voice_shortcut(window.hwnd().map_err(|e| e.to_string())?.0);
+    #[cfg(not(windows))]
+    Err("Voice typing requires Windows.".into())
+}
+
+#[cfg(windows)]
+fn voice_shortcut(hwnd: windows_sys::Win32::Foundation::HWND) -> Result<(), String> {
+    use windows_sys::Win32::UI::{
+        Input::KeyboardAndMouse::*, WindowsAndMessaging::GetForegroundWindow,
+    };
+    let key = |vk, flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: vk,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    };
+    let keys = [
+        key(VK_LWIN, 0),
+        key(VK_H, 0),
+        key(VK_H, KEYEVENTF_KEYUP),
+        key(VK_LWIN, KEYEVENTF_KEYUP),
+    ];
+    let size = std::mem::size_of::<INPUT>() as i32;
+    // SAFETY: no caller-supplied keystrokes. The input slice lives through each synchronous call.
+    unsafe {
+        if GetForegroundWindow() != hwnd
+            || [VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN, VK_H]
+                .iter()
+                .any(|vk| GetAsyncKeyState(*vk as i32) < 0)
+        {
+            return Err("Focus Dayboard, release the keys and try the microphone again.".into());
+        }
+        let sent = SendInput(keys.len() as u32, keys.as_ptr(), size);
+        if sent != keys.len() as u32 {
+            if sent > 0 {
+                let release = &keys[if sent == 2 { 2 } else { 3 }..];
+                SendInput(release.len() as u32, release.as_ptr(), size);
+            }
+            return Err(
+                "Could not open Windows voice typing. Focus Message and press Win+H.".into(),
+            );
+        }
+    }
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app, "main")))
@@ -327,6 +394,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             dispatch,
             chat::ask_provider,
+            start_voice_typing,
             open_in_vscode,
             export_data,
             import_data

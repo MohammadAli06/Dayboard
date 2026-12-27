@@ -565,6 +565,8 @@ fn default_calibration_samples() -> u32 {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Settings {
     #[serde(default)]
+    pub voice_typing: bool,
+    #[serde(default)]
     pub providers: Vec<Provider>,
     pub timezone: String,
     pub max_tasks: u32,
@@ -599,6 +601,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            voice_typing: false,
             providers: vec![],
             timezone: "UTC".into(),
             max_tasks: 8,

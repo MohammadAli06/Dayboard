@@ -1,0 +1,1 @@
+Enable a provider, check that the mic opens Providers before consent, save consent and reopen. Click the mic with a draft, speak, stop via Windows, edit and verify no send. Check OS denial and revoke consent.

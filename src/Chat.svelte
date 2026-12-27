@@ -2,18 +2,22 @@
   import { tick } from 'svelte';
   import {
     askProvider,
+    supportsVoiceTyping,
+    startVoiceTyping,
     providerNames,
     type Draft,
     type Provider,
   } from './lib/api';
   let {
     providers,
+    voiceTyping,
     configure,
     apply,
     busy,
     error,
   }: {
     providers: Provider[];
+    voiceTyping: boolean;
     configure: () => void;
     apply: (draft: Draft) => Promise<boolean>;
     busy: boolean;
@@ -32,7 +36,27 @@
   );
   let log: HTMLDivElement;
   let generation = 0;
+  let composer = $state<HTMLTextAreaElement>();
+  let opening = $state(false);
+  let voiceHint = $state(false);
+  async function dictate() {
+    if (!voiceTyping) return configure();
+    if (!composer || opening || pending || busy) return;
+    const current = generation;
+    opening = true;
+    problem = '';
+    composer.focus();
+    try {
+      await startVoiceTyping();
+      if (generation === current) voiceHint = true;
+    } catch (e) {
+      if (generation === current) problem = String(e);
+    } finally {
+      opening = false;
+    }
+  }
   function reset() {
+    voiceHint = false;
     generation++;
     turns = [];
     draft = null;
@@ -70,6 +94,7 @@
       });
       draft = reply.draft;
       message = '';
+      voiceHint = false;
       await bottom();
     } catch (e) {
       if (current === generation) problem = String(e);
@@ -182,6 +207,7 @@
       }}
     >
       <textarea
+        bind:this={composer}
         aria-label="Message"
         rows="3"
         placeholder="Ask for a plan or describe your tasks?"
@@ -194,10 +220,24 @@
           }
         }}
       ></textarea>
+      {#if supportsVoiceTyping()}
+        <button type="button" class="mic" disabled={pending || busy || opening}
+          aria-label={voiceTyping ? 'Dictate message' : 'Set up voice typing'}
+          title={voiceTyping ? 'Dictate with Windows voice typing' : 'Enable voice typing in Preferences'}
+          onclick={dictate}>
+          <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <rect x="9" y="2" width="6" height="12" rx="3" />
+            <path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" />
+          </svg>
+        </button>
+      {/if}
       <button class="primary" disabled={pending || busy || !message.trim()}
         >Send</button
       >
     </form>
+    {#if voiceHint && voiceTyping}
+      <small role="status">Stop with the Windows mic or Win+H. If dictation is unavailable, check Microphone and Speech in Windows privacy settings.</small>
+    {/if}
     <small
       >Send shares this conversation with {providerNames[provider]}. Its tools
       and external services may process or store it. Changing provider clears
@@ -274,6 +314,15 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 14px;
+  }
+  .mic {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    color: var(--accent);
   }
   textarea {
     flex: 1;
