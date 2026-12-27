@@ -28,6 +28,8 @@ See [Tauri's platform prerequisites](https://v2.tauri.app/start/prerequisites/) 
 
 On first use, open **Preferences → Use this device's timezone**, then save. The initial timezone is UTC. Set your daily task/minute caps and work hours there too.
 
+Open **Preferences → About** to see your installed version. **Check for updates** requests the latest stable release from GitHub without sending planner data. Select **View release on GitHub** to read the notes and download the installer. Checks and installation are manual.
+
 ## What works
 
 - Inbox, Today, seven-day planner, completed/dropped tasks and global FTS5 search.

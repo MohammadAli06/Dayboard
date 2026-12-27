@@ -7,6 +7,7 @@ rust-version.workspace = true
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 [dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json"] }
 dayboard-core = { path = "../crates/dayboard-core" }
 dayboard-bridge = { path = "../crates/dayboard-bridge" }
 tauri = { version = "2", features = ["tray-icon"] }

@@ -688,3 +688,27 @@ describe('Windows voice typing', () => {
     expect(mocked.invoke).not.toHaveBeenCalledWith('ask_provider', expect.anything());
   });
 });
+
+it('checks for updates only on request and lets users retry from About', async () => {
+  const user = userEvent.setup();
+  render(App);
+  await screen.findByText(task.title);
+  await user.click(screen.getByRole('button', { name: /Preferences/ }));
+  await user.click(screen.getByRole('button', { name: 'About' }));
+  expect(screen.getByText(/Version 0\.2\.0/)).toBeTruthy();
+  expect(mocked.invoke).not.toHaveBeenCalledWith('check_for_updates');
+  const check = screen.getByRole('button', { name: 'Check for updates' });
+  mocked.invoke.mockRejectedValueOnce(new Error('offline'));
+  await user.click(check);
+  await screen.findByText(/Could not check/);
+  mocked.invoke.mockResolvedValueOnce({ latest: '0.2.0', available: false });
+  await user.click(check);
+  await screen.findByText('Dayboard is up to date.');
+  mocked.invoke.mockResolvedValueOnce({ latest: '0.10.0', available: true });
+  await user.click(check);
+  await screen.findByText(/v0\.10\.0 is available/);
+  mocked.invoke.mockResolvedValueOnce(undefined);
+  await user.click(screen.getByRole('button', { name: /View release on GitHub/ }));
+  expect(mocked.invoke).toHaveBeenLastCalledWith('open_releases');
+  expect(screen.queryByText('Save preferences')).toBeNull();
+});

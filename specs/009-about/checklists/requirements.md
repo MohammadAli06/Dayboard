@@ -1,0 +1,1 @@
+- [x] Both stories have observable outcomes and explicit offline behavior.

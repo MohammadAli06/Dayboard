@@ -4,6 +4,7 @@ pub mod model;
 pub mod parser;
 pub mod planner;
 pub mod schedule;
+pub mod updates;
 use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc};
 use chrono_tz::Tz;
 use model::*;

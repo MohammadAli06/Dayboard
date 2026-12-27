@@ -240,28 +240,61 @@ fn open_in_vscode(path: String) -> Result<(), String> {
         format!("/{normalized}")
     };
     let url = format!("vscode://file{file}");
+    open_external(&url)
+}
+
+#[tauri::command]
+fn open_releases() -> Result<(), String> {
+    open_external("https://github.com/MohammadAli06/Dayboard/releases/latest")
+}
+
+#[tauri::command]
+async fn check_for_updates() -> Result<dayboard_core::updates::UpdateStatus, String> {
+    #[derive(serde::Deserialize)]
+    struct Release {
+        tag_name: String,
+    }
+    let release = reqwest::Client::builder()
+        .user_agent("Dayboard")
+        .timeout(std::time::Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|e| e.to_string())?
+        .get("https://api.github.com/repos/MohammadAli06/Dayboard/releases/latest")
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|e| e.to_string())?
+        .json::<Release>()
+        .await
+        .map_err(|e| e.to_string())?;
+    dayboard_core::updates::compare(env!("CARGO_PKG_VERSION"), &release.tag_name)
+        .ok_or_else(|| "Invalid release version".into())
+}
+
+fn open_external(url: &str) -> Result<(), String> {
     let mut command;
     #[cfg(target_os = "windows")]
     {
         command = std::process::Command::new("rundll32");
-        command.args(["url.dll,FileProtocolHandler", &url]);
+        command.args(["url.dll,FileProtocolHandler", url]);
     }
     #[cfg(target_os = "macos")]
     {
         command = std::process::Command::new("open");
-        command.arg(&url);
+        command.arg(url);
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         command = std::process::Command::new("xdg-open");
-        command.arg(&url);
+        command.arg(url);
     }
     command
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
         .map(|_| ())
-        .map_err(|e| format!("Could not open VS Code: {e}"))
+        .map_err(|e| format!("Could not open link: {e}"))
 }
 fn update_tray(app: &tauri::AppHandle, remaining: usize) {
     let icon = remaining_icon(remaining);
@@ -396,6 +429,8 @@ fn main() {
             chat::ask_provider,
             start_voice_typing,
             open_in_vscode,
+            check_for_updates,
+            open_releases,
             export_data,
             import_data
         ])

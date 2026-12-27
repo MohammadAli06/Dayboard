@@ -1,5 +1,6 @@
 <script lang="ts">
   import Chat from './Chat.svelte';
+  import About from './About.svelte';
   import {providerNames,type Provider} from './lib/api';
   import { onMount } from 'svelte';
   import { listen } from '@tauri-apps/api/event';
@@ -2331,12 +2332,14 @@
         </div>
         <div class="settings-layout">
           <nav aria-label="Preference sections">
-            {#each ['General','Providers','Bridge'] as section (section)}
+            {#each ['General','Providers','Bridge','About'] as section (section)}
               <button type="button" class:active={category===section} aria-pressed={category===section} onclick={()=>category=section}>{section}</button>
             {/each}
           </nav>
           <div>
-          {#if category==='Providers'}
+          {#if category === 'About'}
+            <About />
+          {:else if category==='Providers'}
             <h3>AI providers</h3>
             <p>Install and sign in to each CLI in your terminal. Dayboard uses its default model and permissions.</p>
             {#each Object.keys(providerNames) as key (key)}
@@ -2443,6 +2446,7 @@
         </fieldset>
         {/if}
         </div></div>
+        {#if category !== 'About'}
         <p class="muted">
           Global capture: Ctrl/Cmd + Shift + Space. Closing the window keeps
           reminders running in the tray. Use the tray menu to quit.
@@ -2452,6 +2456,7 @@
           type="submit"
           disabled={busy}>Save preferences</button
         >
+        {/if}
       </form>
     </div>
   </div>{/if}
