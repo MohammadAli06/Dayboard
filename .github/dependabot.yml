@@ -23,7 +23,7 @@ updates:
     ignore:
       # Revisit when dayboard-core migrates its Ulid::new() calls.
       - dependency-name: ulid
-        versions: [">=3.0.0, <4.0.0"]
+        versions: [">=2.0.0, <4.0.0"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
