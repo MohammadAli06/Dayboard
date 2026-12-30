@@ -4,11 +4,31 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      npm-routine:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      # Revisit when svelte-check supports TypeScript 7.
+      - dependency-name: typescript
+        versions: [">=7.0.0 <8.0.0"]
   - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
+    groups:
+      cargo-routine:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      # Revisit when dayboard-core migrates its Ulid::new() calls.
+      - dependency-name: ulid
+        versions: [">=3.0.0, <4.0.0"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    groups:
+      actions-routine:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
