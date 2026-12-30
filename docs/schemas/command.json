@@ -7,6 +7,415 @@
       "properties": {
         "command": {
           "type": "string",
+          "const": "save_place"
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "address": {
+              "type": "string"
+            },
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "is_home": {
+              "type": "boolean"
+            },
+            "name": {
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "address",
+            "is_home",
+            "notes"
+          ]
+        }
+      },
+      "required": [
+        "command",
+        "input"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "const": "delete_place"
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "dry_run": {
+              "type": "boolean"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "dry_run"
+          ]
+        }
+      },
+      "required": [
+        "command",
+        "input"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "const": "list_places"
+        }
+      },
+      "required": [
+        "command"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "const": "save_departure"
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "active": {
+              "type": "boolean"
+            },
+            "arrive_time": {
+              "type": "string"
+            },
+            "buffer_min": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "destination_place_id": {
+              "type": "string"
+            },
+            "end_time": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mode": {
+              "$ref": "#/$defs/TravelMode",
+              "default": "bicycle"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "origin_place_id": {
+              "type": "string"
+            },
+            "remind": {
+              "type": "boolean"
+            },
+            "title": {
+              "type": "string"
+            },
+            "weekdays": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "origin_place_id",
+            "destination_place_id",
+            "title",
+            "weekdays",
+            "arrive_time",
+            "buffer_min",
+            "remind",
+            "active",
+            "notes"
+          ]
+        }
+      },
+      "required": [
+        "command",
+        "input"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "const": "delete_departure"
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "dry_run": {
+              "type": "boolean"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "dry_run"
+          ]
+        }
+      },
+      "required": [
+        "command",
+        "input"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "const": "list_departures"
+        }
+      },
+      "required": [
+        "command"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "const": "set_departure_mode"
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "mode": {
+              "$ref": "#/$defs/TravelMode"
+            }
+          },
+          "required": [
+            "id",
+            "mode"
+          ]
+        }
+      },
+      "required": [
+        "command",
+        "input"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "const": "set_travel_estimate"
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "destination_place_id": {
+              "type": "string"
+            },
+            "duration_min": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "mode": {
+              "$ref": "#/$defs/TravelMode",
+              "default": "bicycle"
+            },
+            "origin_place_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "origin_place_id",
+            "destination_place_id",
+            "duration_min"
+          ]
+        }
+      },
+      "required": [
+        "command",
+        "input"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "const": "create_reminders"
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "task_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "times": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "times"
+          ]
+        }
+      },
+      "required": [
+        "command",
+        "input"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "const": "reminder_action"
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "dry_run": {
+              "type": "boolean"
+            },
+            "id": {
+              "type": "string"
+            },
+            "snooze_min": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "id",
+            "dry_run"
+          ]
+        }
+      },
+      "required": [
+        "command",
+        "input"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "const": "parse_reminder"
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      },
+      "required": [
+        "command",
+        "input"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "const": "preview_departure"
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "arrive_time": {
+              "type": "string"
+            },
+            "buffer_min": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "destination_place_id": {
+              "type": "string"
+            },
+            "mode": {
+              "$ref": "#/$defs/TravelMode",
+              "default": "bicycle"
+            },
+            "origin_place_id": {
+              "type": "string"
+            },
+            "weekdays": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "origin_place_id",
+            "destination_place_id",
+            "arrive_time",
+            "buffer_min",
+            "weekdays"
+          ]
+        }
+      },
+      "required": [
+        "command",
+        "input"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
           "const": "apply_draft"
         },
         "input": {
@@ -2360,6 +2769,10 @@
           "default": 0,
           "minimum": 0
         },
+        "google_routes_enabled": {
+          "type": "boolean",
+          "default": false
+        },
         "heavy_day_threshold_pct": {
           "type": "integer",
           "format": "uint32",
@@ -2401,6 +2814,10 @@
         },
         "timezone": {
           "type": "string"
+        },
+        "travel_live_refresh": {
+          "type": "boolean",
+          "default": false
         },
         "voice_typing": {
           "type": "boolean",
@@ -2550,6 +2967,13 @@
         "est_min",
         "actual_min",
         "tags"
+      ]
+    },
+    "TravelMode": {
+      "type": "string",
+      "enum": [
+        "bicycle",
+        "car"
       ]
     }
   }

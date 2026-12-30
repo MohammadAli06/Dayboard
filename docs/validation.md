@@ -68,3 +68,11 @@ On a database without `onboarded`, the welcome card's **Got it** action saved `o
 - Full-process-tree RAM, cold start and large-archive query audit. Snapshot p95 was measured at 2.76 ms (release, 1,000 tasks); RAM, cold-start and very large archive budgets remain unverified.
 - Large archives: list DOM is bounded, but snapshots still load all tasks. Database pagination remains future performance work.
 - Phase 7's hosted auto-update, code signing/notarization and clean-VM installer acceptance remain outstanding; all other local features through Phase 7 are implemented.
+
+## Places, travel and reminders · 2026-12-29
+
+On the Windows development workspace, npm ci, schemas, check, lint, test and build ran alongside Rust formatting, workspace tests and Clippy with warnings denied. Tests cover the v6 upgrade, old and new JSON, single Home, overnight departure, DST, mode switching, refresh attempt deduplication and cached fallback, Maps encoding, chat confirmation, multi-alert rollback, restart, snooze, linked task completion and dismissal. The Tauri adapter uses request fixtures. No live key was used.
+
+Outstanding manual checks include Windows popup visibility and focus from the tray, OS notifications, Credential Manager, browser launch, live Google routing and network observation. No platform acceptance or performance measurements are claimed.
+
+On 2026-12-30 the Windows v0.3.0 release build passed 61 Rust and 34 frontend tests. A mocked Tauri test covers key entry from Places, replacement, removal and exclusion from core commands. No personal key was used.

@@ -1,3 +1,4 @@
+import { version } from '../package.json';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cleanup,
@@ -695,13 +696,13 @@ it('checks for updates only on request and lets users retry from About', async (
   await screen.findByText(task.title);
   await user.click(screen.getByRole('button', { name: /Preferences/ }));
   await user.click(screen.getByRole('button', { name: 'About' }));
-  expect(screen.getByText(/Version 0\.2\.0/)).toBeTruthy();
+  expect(screen.getByText(`Version ${version}`, { exact: false })).toBeTruthy();
   expect(mocked.invoke).not.toHaveBeenCalledWith('check_for_updates');
   const check = screen.getByRole('button', { name: 'Check for updates' });
   mocked.invoke.mockRejectedValueOnce(new Error('offline'));
   await user.click(check);
   await screen.findByText(/Could not check/);
-  mocked.invoke.mockResolvedValueOnce({ latest: '0.2.0', available: false });
+  mocked.invoke.mockResolvedValueOnce({ latest: version, available: false });
   await user.click(check);
   await screen.findByText('Dayboard is up to date.');
   mocked.invoke.mockResolvedValueOnce({ latest: '0.10.0', available: true });
@@ -711,4 +712,77 @@ it('checks for updates only on request and lets users retry from About', async (
   await user.click(screen.getByRole('button', { name: /View release on GitHub/ }));
   expect(mocked.invoke).toHaveBeenLastCalledWith('open_releases');
   expect(screen.queryByText('Save preferences')).toBeNull();
+});
+
+it('offers independent times and snoozes only the selected alert',async()=>{
+ snapshot.reminders=[{id:'r',title:'Leave now',at:'2026-11-02T10:00:00Z',pending:true,task_id:null}]
+ const user=userEvent.setup();render(App)
+ await user.click(await screen.findByRole('button',{name:/Reminders/}))
+ await user.click(screen.getByText('+ Add another time'))
+ expect(screen.getByLabelText('Time 2')).toBeTruthy()
+ await user.click(screen.getByText('Snooze 10m'))
+ expect(mocked.invoke).toHaveBeenCalledWith('dispatch',{command:{command:'reminder_action',input:{id:'r',snooze_min:10,dry_run:false}}})
+})
+it('shows Today departures, sends the correct Maps mode and defaults new trips to bike from Home',async()=>{
+ snapshot.places=['Home','Gym'].map((name,i)=>({id:name,name,address:name,is_home:!i,notes:'',updated_at:''}))
+ snapshot.today_departures=[{departure_id:'trip',origin_place_id:'Home',destination_place_id:'Gym',mode:'car',title:'Workout',date:snapshot.today,arrive_utc:'2026-11-02T18:00:00Z',leave_utc:'2026-11-02T17:43:00Z',travel_min:12,buffer_min:5}]
+ const user=userEvent.setup();render(App)
+ expect(await screen.findByText('Leave 17:43')).toBeTruthy()
+ await user.click(screen.getByText(/Google Maps ↗/))
+ expect(mocked.invoke).toHaveBeenCalledWith('open_maps_directions',{origin:'Home',destination:'Gym',mode:'car'})
+ await user.click(screen.getByRole('button',{name:/Places/}))
+ expect((screen.getByLabelText('From') as HTMLSelectElement).value).toBe('Home')
+ expect((screen.getByLabelText('Travel by') as HTMLSelectElement).value).toBe('bicycle')
+ await user.selectOptions(screen.getByLabelText('Destination'),'Gym')
+ await user.type(screen.getByLabelText('Travel minutes'),'20')
+ await user.click(screen.getByText('Save time'))
+ expect(mocked.invoke).toHaveBeenCalledWith('dispatch',{command:{command:'set_travel_estimate',input:{origin_place_id:'Home',destination_place_id:'Gym',mode:'bicycle',duration_min:20}}})
+})
+it('previews reminders locally in chat without any configured provider',async()=>{
+ const user=userEvent.setup();render(App);await user.click(await screen.findByRole('button',{name:/AI Chat/}))
+ await user.type(screen.getByLabelText('Message'),'Remind me to leave tomorrow at 4 PM')
+ mocked.invoke.mockResolvedValueOnce({type:'reminder',data:{title:'leave',at:'2026-11-03T16:00:00Z'}})
+ await user.click(screen.getByText('Send'))
+ await user.click(await screen.findByText('Save reminder'))
+ expect(mocked.invoke).toHaveBeenCalledWith('dispatch',{command:{command:'create_reminders',input:{title:'leave',task_id:null,times:['2026-11-03T16:00']}}})
+ expect(mocked.invoke.mock.calls.some(c=>c[0]==='ask_provider')).toBe(false)
+})
+
+it('shows the Home prompt before any places are saved',async()=>{
+ const user=userEvent.setup();render(App)
+ await user.click(await screen.findByRole('button',{name:/Places/}))
+ expect(screen.getByText('Set your Home address')).toBeTruthy()
+ expect((screen.getByLabelText('Default Home') as HTMLInputElement).checked).toBe(true)
+})
+it('switches a weekly departure to Car and offers to set a missing time',async()=>{
+ snapshot.departures=[{id:'gym',title:'Workout',mode:'bicycle',origin_place_id:'A',destination_place_id:'B',arrive_time:'17:00',weekdays:31,end_time:null,buffer_min:5,active:true,remind:true,notes:''}]
+ const user=userEvent.setup();render(App)
+ await user.click(await screen.findByRole('button',{name:/Places/}))
+ expect(screen.getByText('Set travel time')).toBeTruthy()
+ await user.click(screen.getByText('Switch to Car'))
+ expect(mocked.invoke).toHaveBeenCalledWith('dispatch',{command:{command:'set_departure_mode',input:{id:'gym',mode:'car'}}})
+})
+
+it('manages a private Routes key from Places without sending it to core', async () => {
+  const user = userEvent.setup();
+  render(App);
+  await user.click(await screen.findByRole('button', { name: /Places/ }));
+  mocked.invoke.mockResolvedValueOnce(false);
+  await user.click(screen.getByRole('button', { name: 'Google Routes API key' }));
+  const input = screen.getByLabelText('Google Routes API key') as HTMLInputElement;
+  expect(input.type).toBe('password');
+  mocked.invoke.mockResolvedValueOnce(undefined);
+  await user.type(input, 'fixture-only{Enter}');
+  expect(mocked.invoke).toHaveBeenCalledWith('set_google_routes_key', { key: 'fixture-only' });
+  expect(input.value).toBe('');
+  mocked.invoke.mockResolvedValueOnce(undefined);
+  await user.type(input, 'replacement');
+  await user.click(screen.getByRole('button', { name: 'Replace key' }));
+  expect(mocked.invoke).toHaveBeenCalledWith('set_google_routes_key', { key: 'replacement' });
+  mocked.invoke.mockResolvedValueOnce(undefined);
+  await user.click(screen.getByRole('button', { name: 'Remove key' }));
+  expect(mocked.invoke).toHaveBeenCalledWith('clear_google_routes_key', {});
+  expect(screen.getByText(/No stored key/)).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+  expect(JSON.stringify(mocked.invoke.mock.calls.filter(([name]) => name === 'dispatch'))).not.toMatch(/fixture-only|replacement/);
 });

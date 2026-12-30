@@ -73,7 +73,11 @@ impl Bridge {
     fn execute(&self, command: Command) -> Result<Response, String> {
         let changed = !matches!(
             &command,
-            Command::PingDb
+            Command::ListPlaces
+                | Command::ListDepartures
+                | Command::ParseReminder { .. }
+                | Command::PreviewDeparture { .. }
+                | Command::PingDb
                 | Command::Snapshot { .. }
                 | Command::ParseQuickAdd { .. }
                 | Command::PlanDay { .. }

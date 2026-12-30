@@ -19,11 +19,7 @@ export type AcademicKind =
   | 'other';
 export type SuppressClasses = 'none' | 'overlap_only' | 'whole_day';
 export type DayStatusKind =
-  | 'free'
-  | 'normal'
-  | 'heavy'
-  | 'blocked'
-  | 'prep_critical';
+  'free' | 'normal' | 'heavy' | 'blocked' | 'prep_critical';
 export type SuggestionAction = 'move' | 'defer' | 'split';
 export interface Task {
   id: string;
@@ -308,6 +304,7 @@ export interface Undone {
   id: string;
 }
 export interface ImportSummary {
+  travel_records: number;
   tasks: number;
   projects: number;
   goals: number;
@@ -328,15 +325,29 @@ export interface ImportSummary {
   dismissed_conflicts: number;
   skipped: number;
 }
-export const providerNames = {codex:'Codex',opencode:'OpenCode',agy:'Antigravity (agy)'};
+export const providerNames = {
+  codex: 'Codex',
+  opencode: 'OpenCode',
+  agy: 'Antigravity (agy)',
+};
 export type Provider = keyof typeof providerNames;
-export interface Draft { projects:{name:string;kind:ProjectKind;tasks:string[]}[]; tasks:string[] }
-export interface ChatReply {message:string; draft:Draft|null}
-export function askProvider(provider:Provider,conversation:string){
- return invoke<ChatReply>('ask_provider',{request:{provider,conversation}});
+export interface Draft {
+  projects: { name: string; kind: ProjectKind; tasks: string[] }[];
+  tasks: string[];
+}
+export interface ChatReply {
+  message: string;
+  draft: Draft | null;
+}
+export function askProvider(provider: Provider, conversation: string) {
+  return invoke<ChatReply>('ask_provider', {
+    request: { provider, conversation },
+  });
 }
 export interface Settings {
   voice_typing: boolean;
+  google_routes_enabled?: boolean;
+  travel_live_refresh?: boolean;
   providers: Provider[];
   timezone: string;
   max_tasks: number;
@@ -356,7 +367,62 @@ export interface Settings {
   calibrate_estimates: boolean;
   calibration_min_samples: number;
 }
+
+export type Mode = 'bicycle' | 'car';
+export type Route = {
+  origin_place_id: string;
+  destination_place_id: string;
+  mode: Mode;
+};
+export type Place = {
+  id: string;
+  name: string;
+  address: string;
+  is_home: boolean;
+  notes: string;
+  updated_at: string;
+};
+export type Trip = Route & {
+  id: string;
+  title: string;
+  weekdays: number;
+  arrive_time: string;
+  end_time: string | null;
+  buffer_min: number;
+  remind: boolean;
+  active: boolean;
+  notes: string;
+};
+export type Estimate = Route & {
+  duration_min: number;
+  updated_at: string;
+  source: string;
+  traffic: string;
+};
+export type DepartureOccurrence = Route & {
+  departure_id: string;
+  title: string;
+  date: string;
+  arrive_utc: string;
+  leave_utc: string | null;
+  travel_min: number | null;
+  buffer_min: number;
+};
+export type Reminder = {
+  id: string;
+  title: string;
+  at: string;
+  pending: boolean;
+  task_id: string | null;
+};
+export type Run = (c: Command) => Promise<Response | undefined>;
 export interface Snapshot {
+  places?: Place[];
+  departures?: Trip[];
+  travel_estimates?: Estimate[];
+  today_departures?: DepartureOccurrence[];
+  upcoming_departures?: DepartureOccurrence[];
+  reminders?: Reminder[];
   recurrence_previews: { task_id: string; title: string; day: string }[];
   tasks: Task[];
   settings: Settings;
@@ -415,7 +481,34 @@ export type TaskEdit = Pick<
   | 'planned_day'
 > & { due_local: string | null; scheduled_local: string | null };
 export type Command =
-  | {command:"apply_draft";input:Draft}
+  | {
+      command: 'save_place';
+      input: Omit<Place, 'updated_at' | 'id'> & { id: string | null };
+    }
+  | {
+      command: 'delete_place' | 'delete_departure';
+      input: { id: string; dry_run: boolean };
+    }
+  | {
+      command: 'save_departure';
+      input: Omit<Trip, 'id'> & { id: string | null };
+    }
+  | { command: 'set_departure_mode'; input: { id: string; mode: Mode } }
+  | { command: 'set_travel_estimate'; input: Route & { duration_min: number } }
+  | {
+      command: 'preview_departure';
+      input: Route & Pick<Trip, 'arrive_time' | 'buffer_min' | 'weekdays'>;
+    }
+  | { command: 'parse_reminder'; input: { text: string } }
+  | {
+      command: 'create_reminders';
+      input: { title: string; times: string[]; task_id: string | null };
+    }
+  | {
+      command: 'reminder_action';
+      input: { id: string; snooze_min: number | null; dry_run: boolean };
+    }
+  | { command: 'apply_draft'; input: Draft }
   | { command: 'ping_db' }
   | { command: 'snapshot'; input: { search: string | null } }
   | {
@@ -704,6 +797,12 @@ export type Command =
     }
   | { command: 'week_load'; input: { from: string; to: string } };
 export type Response =
+  | { type: 'place'; data: Place }
+  | { type: 'departure'; data: Trip }
+  | { type: 'travel_estimate'; data: Estimate }
+  | { type: 'reminder'; data: Reminder }
+  | { type: 'reminders'; data: Reminder[] }
+  | { type: 'departure_preview'; data: string | null }
   | { type: 'snapshot'; data: Snapshot }
   | { type: 'task'; data: Task }
   | { type: 'tasks'; data: Task[] }

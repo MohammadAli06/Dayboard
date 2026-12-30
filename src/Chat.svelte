@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { localInput } from './lib/dates';
+  import { dispatch, type Reminder, type Run } from './lib/api';
+  let saved = $state('');
+  let reminder = $state<Reminder | null>(null);
   import { tick } from 'svelte';
   import {
     askProvider,
@@ -9,6 +13,8 @@
     type Provider,
   } from './lib/api';
   let {
+    run,
+    timezone,
     providers,
     voiceTyping,
     configure,
@@ -16,6 +22,8 @@
     busy,
     error,
   }: {
+    run: Run;
+    timezone: string;
     providers: Provider[];
     voiceTyping: boolean;
     configure: () => void;
@@ -56,6 +64,8 @@
     }
   }
   function reset() {
+    saved = '';
+    reminder = null;
     voiceHint = false;
     generation++;
     turns = [];
@@ -75,7 +85,31 @@
     if (log) log.scrollTop = log.scrollHeight;
   }
   async function send() {
-    if (!provider || pending || !message.trim() || busy) return;
+    if (pending || busy || !message.trim()) return;
+    if (/^remind\s+me\b/i.test(message.trim())) {
+      pending = true;
+      problem = '';
+      const version = generation;
+      try {
+        const result = await dispatch({
+          command: 'parse_reminder',
+          input: { text: message.trim() },
+        });
+        if (version === generation && result.type === 'reminder') {
+          reminder = result.data;
+          await bottom();
+        }
+      } catch (e) {
+        if (version === generation) problem = String(e);
+      } finally {
+        if (version === generation) pending = false;
+      }
+      return;
+    }
+    if (!provider) {
+      problem = 'Set up a provider for other messages.';
+      return;
+    }
     selected = provider;
     const current = generation;
     const turn = { role: 'You', text: message.trim() };
@@ -156,7 +190,7 @@
             >Add tasks for tomorrow</button
           >
         {:else}
-          <p>Choose an installed CLI to start planning together.</p>
+          <p>Reminders work offline. Connect a provider for other messages.</p>
           <button class="primary" onclick={configure}>Set up providers</button>
         {/if}
       </div>
@@ -193,55 +227,113 @@
       </div>
     {/if}
   </div>
-  {#if provider}
-    {#if pending}<p role="status">
-        Waiting for {providerNames[provider]}?
-      </p>{/if}
-    {#if problem || error}<p class="error" role="alert">
-        {problem || error}
-      </p>{/if}
-    <form
-      onsubmit={(e) => {
-        e.preventDefault();
-        void send();
-      }}
-    >
-      <textarea
-        bind:this={composer}
-        aria-label="Message"
-        rows="3"
-        placeholder="Ask for a plan or describe your tasks?"
-        bind:value={message}
-        disabled={pending}
-        onkeydown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-            e.preventDefault();
-            void send();
+  {#if saved}<p role="status">{saved}</p>{/if}
+  {#if reminder}
+    <article>
+      <strong>{reminder.title}</strong>
+      <p>
+        {localInput(reminder.at, timezone).replace('T', ' · ')} · {timezone}
+      </p>
+      <button
+        class="primary"
+        disabled={busy}
+        onclick={async () => {
+          if (
+            reminder &&
+            (await run({
+              command: 'create_reminders',
+              input: {
+                title: reminder.title,
+                times: [localInput(reminder.at, timezone)],
+                task_id: null,
+              },
+            }))
+          ) {
+            reminder = null;
+            message = '';
+            saved = 'Reminder saved locally.';
           }
-        }}
-      ></textarea>
-      {#if supportsVoiceTyping()}
-        <button type="button" class="mic" disabled={pending || busy || opening}
-          aria-label={voiceTyping ? 'Dictate message' : 'Set up voice typing'}
-          title={voiceTyping ? 'Dictate with Windows voice typing' : 'Enable voice typing in Preferences'}
-          onclick={dictate}>
-          <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-            <rect x="9" y="2" width="6" height="12" rx="3" />
-            <path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" />
-          </svg>
-        </button>
-      {/if}
-      <button class="primary" disabled={pending || busy || !message.trim()}
-        >Send</button
+        }}>Save reminder</button
       >
-    </form>
-    {#if voiceHint && voiceTyping}
-      <small role="status">Stop with the Windows mic or Win+H. If dictation is unavailable, check Microphone and Speech in Windows privacy settings.</small>
+      <button onclick={() => (reminder = null)}>Cancel</button>
+    </article>
+  {/if}
+  <small
+    >Local reminder · Try “Remind me to leave for the dentist tomorrow at 4 PM.”</small
+  >
+  {#if pending && provider}<p role="status">
+      Waiting for {providerNames[provider]}?
+    </p>{/if}
+  {#if problem || error}<p class="error" role="alert">
+      {problem || error}
+    </p>{/if}
+  <form
+    onsubmit={(e) => {
+      e.preventDefault();
+      void send();
+    }}
+  >
+    <textarea
+      bind:this={composer}
+      oninput={() => {
+        saved = '';
+        reminder = null;
+        problem = '';
+      }}
+      aria-label="Message"
+      rows="3"
+      placeholder={provider
+        ? 'Ask for a plan or set a reminder'
+        : 'Remind me to…'}
+      bind:value={message}
+      disabled={pending}
+      onkeydown={(e) => {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          void send();
+        }
+      }}
+    ></textarea>
+    {#if supportsVoiceTyping()}
+      <button
+        type="button"
+        class="mic"
+        disabled={pending || busy || opening}
+        aria-label={voiceTyping ? 'Dictate message' : 'Set up voice typing'}
+        title={voiceTyping
+          ? 'Dictate with Windows voice typing'
+          : 'Enable voice typing in Preferences'}
+        onclick={dictate}
+      >
+        <svg
+          aria-hidden="true"
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+        >
+          <rect x="9" y="2" width="6" height="12" rx="3" />
+          <path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" />
+        </svg>
+      </button>
     {/if}
-    <small
-      >Send shares this conversation with {providerNames[provider]}. Its tools
-      and external services may process or store it. Changing provider clears
-      this chat.</small
+    <button class="primary" disabled={pending || busy || !message.trim()}
+      >Send</button
+    >
+  </form>
+  {#if voiceHint && voiceTyping}
+    <small role="status"
+      >Stop with the Windows mic or Win+H. If dictation is unavailable, check
+      Microphone and Speech in Windows privacy settings.</small
+    >
+  {/if}
+  {#if provider}<small
+      >Other messages share this conversation with {providerNames[provider]}.
+      Its tools and external services may process or store it. Changing provider
+      clears this chat.</small
     >
   {/if}
 </section>

@@ -42,7 +42,7 @@ fn local_naive(date: NaiveDate, hhmm: &str) -> Result<NaiveDateTime, String> {
 
 /// Nonexistent local times (DST spring-forward) shift forward; ambiguous times
 /// (fall-back) use the first occurrence.
-fn resolve(tz: Tz, local: NaiveDateTime) -> DateTime<Utc> {
+pub(crate) fn resolve(tz: Tz, local: NaiveDateTime) -> DateTime<Utc> {
     match tz.from_local_datetime(&local) {
         LocalResult::Single(at) => at.with_timezone(&Utc),
         LocalResult::Ambiguous(first, _) => first.with_timezone(&Utc),

@@ -1,4 +1,8 @@
 <script lang="ts">
+    import Places from './Places.svelte';
+  import Reminders from './Reminders.svelte';
+  import TravelSettings from './TravelSettings.svelte';
+  const alerts=new URLSearchParams(location.search).has('alerts');
   import Chat from './Chat.svelte';
   import About from './About.svelte';
   import {providerNames,type Provider} from './lib/api';
@@ -44,6 +48,7 @@
   let edit = $state<TaskEdit | null>(null);
   let editTags = $state('');
   let editStart = $state('');
+  let routesKeyPresent = $state(false);
   let category = $state('General');
   function openPreferences(section='General'){
     category=section;
@@ -117,7 +122,7 @@
     'Study',
     'Insights',
     'Completed',
-    'AI Chat',
+    'AI Chat','Reminders','Places',
   ];
   const boardColumns: { label: string; target: Status; statuses: Status[] }[] = [
     { label: 'Backlog', target: 'inbox', statuses: ['inbox', 'todo'] },
@@ -197,12 +202,14 @@
       : [],
   );
   let tagMatches = $derived(text.match(/(?:^|\s)([#@!][^\s]*)$/)?.[1] ?? '');
+  let revision=0;
   async function refresh() {
+    const current=++revision;
     const result = await dispatch({
       command: 'snapshot',
       input: { search: search || null },
     });
-    if (result.type === 'snapshot') {
+    if (current===revision && result.type === 'snapshot') {
       snapshot = result.data;
       if (!day) day = result.data.today;
       selected = Math.max(0, Math.min(selected, tasks.length - 1));
@@ -260,7 +267,8 @@
     editTags = task.tags.join(' ');
     editStart = localInput(task.scheduled_start, snapshot!.settings.timezone);
   }
-  async function saveEdit() {
+  let reminderTask=$state('');
+  async function saveEdit(addReminder=false) {
     if (!edit) return;
     const result = await run({
       command: 'update_task',
@@ -277,6 +285,7 @@
       },
     });
     if (result) {
+      if(addReminder&&edit){navigate('Reminders');reminderTask=edit.id}
       edit = null;
       if (result.type === 'task_scheduled' && result.data.overlap.length) {
         notice = `Heads up: this block overlaps ${result.data.overlap
@@ -296,6 +305,7 @@
     }
   }
   function navigate(next: string) {
+    reminderTask='';
     view = next;
     selected = 0;
     palette = false;
@@ -653,7 +663,7 @@
     if (!importPath.trim()) return;
     try {
       const summary = await importData(importPath.trim());
-      dataNotice = `Imported ${summary.tasks} tasks, ${summary.projects} projects, ${summary.habits} habits; skipped ${summary.skipped} existing records.`;
+      dataNotice = `Imported ${summary.tasks} tasks, ${summary.projects} projects, ${summary.habits} habits and ${summary.travel_records} travel and reminder records. Skipped ${summary.skipped} existing records.`;
       reviewSynced = false;
       await refresh();
     } catch (e) {
@@ -685,7 +695,7 @@
     });
     if (result) notice = 'Template saved. Find it in Projects → Templates.';
   }
-  function keyboard(event: KeyboardEvent) {
+  function keyboard(event: KeyboardEvent) { if(alerts)return;
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
       palette = !palette;
@@ -706,7 +716,7 @@
         event.target.isContentEditable)
     )
       return;
-    if (edit || preferences || palette || view === 'AI Chat') return;
+    if (edit || preferences || palette || ['AI Chat','Reminders','Places'].includes(view)) return;
     if (event.key === '/') {
       event.preventDefault();
       searchInput?.focus();
@@ -807,7 +817,7 @@
     async function setup() {
       for (const name of ['dayboard:changed', 'dayboard:shown']) {
         const stop = await listen(name, () => {
-          if (!document.hidden)
+          if (!document.hidden || (alerts && name === 'dayboard:shown'))
             void refresh().catch((e) => (error = String(e)));
           if (capture) quickInput?.focus();
         });
@@ -871,7 +881,10 @@
     </div>{/if}
 {/snippet}
 
-{#if capture}
+{#if alerts}
+{#if error}<p role="alert">{error}</p>{/if}
+{#if snapshot}<Reminders popup {snapshot} {run} {busy}/>{/if}
+{:else if capture}
   <main class="quick-window">
     <header>
       <strong>◈ Dayboard <span> / Quick capture</span></strong><button
@@ -896,7 +909,7 @@
         {#each views as item, index (item)}<button
             class:active={view === item}
             onclick={() => navigate(item)}
-            ><span class="nav-icon">{['☀', '▣', '▦', '◧', '◇', '◔', '✓', '✦'][index]}</span
+            ><span class="nav-icon">{['☀', '▣', '▦', '◧', '◇', '◔', '✓', '✦','◷','⌖'][index]}</span
             >{item}{#if item === 'Inbox'}<span class="count"
                 >{snapshot?.tasks.filter(
                   (t) =>
@@ -939,10 +952,17 @@
           </div>{/if}
         {#if snapshot}
           <div hidden={view !== 'AI Chat'}>
-            <Chat voiceTyping={snapshot.settings.voice_typing} providers={snapshot.settings.providers} configure={()=>openPreferences('Providers')} {busy} {error} apply={async (input)=>Boolean(await run({command:'apply_draft', input}))}/>
+            <Chat {run} timezone={snapshot.settings.timezone} voiceTyping={snapshot.settings.voice_typing} providers={snapshot.settings.providers} configure={()=>openPreferences('Providers')} {busy} {error} apply={async (input)=>Boolean(await run({command:'apply_draft', input}))}/>
           </div>
         {/if}
-        {#if view !== 'AI Chat'}
+        {#if snapshot && (view==='Places'||view==='Reminders')}
+          {#if error}<div role="alert" class="error">{error}</div>{/if}
+          {#if view === 'Places'}
+            <Places {snapshot} {run} {busy} bind:hasKey={routesKeyPresent} configure={()=>openPreferences('Travel')}/>
+          {:else}
+            <Reminders initialTask={reminderTask} {snapshot} {run} {busy}/>
+          {/if}
+        {:else if view !== 'AI Chat'}
         <section class="page-heading">
           <div>
             <div class="eyebrow">
@@ -1078,7 +1098,11 @@
               >Suggest a plan ↗</button
             >
           </section>{/if}
-        {#if view === 'Today' && snapshot && snapshot.today_occurrences.length}<section
+        {#if view==='Today' && snapshot}
+{#if snapshot.reminders?.length}<Reminders today {snapshot} {run} {busy}/>{/if}
+{#if snapshot.today_departures?.length}<Places today {snapshot} {run} {busy} manage={()=>navigate('Places')}/>{/if}
+{/if}
+{#if view === 'Today' && snapshot && snapshot.today_occurrences.length}<section
             class="suggestions"
             aria-label="Today's schedule"
           >
@@ -2278,9 +2302,9 @@
               bind:value={editStart}
             /></label
           ><small
-            >Time blocks use the task?s estimated duration. Save changes to
-            apply.</small
+            >The default reminder uses the time block, or the due time when no block is set. Add extra alerts below.</small
           >
+        {#if !['done','dropped'].includes(edit.status)}<button type="button" disabled={busy} onclick={()=>void saveEdit(true)}>Save &amp; add reminders</button>{/if}
         </div>
         {#if error}<p class="error" role="alert">{error}</p>{/if}
         {#if notice}<p class="muted" role="status">{notice}</p>{/if}
@@ -2332,13 +2356,14 @@
         </div>
         <div class="settings-layout">
           <nav aria-label="Preference sections">
-            {#each ['General','Providers','Bridge','About'] as section (section)}
+            {#each ['General','Providers','Travel','Bridge','About'] as section (section)}
               <button type="button" class:active={category===section} aria-pressed={category===section} onclick={()=>category=section}>{section}</button>
             {/each}
           </nav>
           <div>
           {#if category === 'About'}
             <About />
+          {:else if category==='Travel'}<TravelSettings bind:settings={preferences} bind:present={routesKeyPresent}/>
           {:else if category==='Providers'}
             <h3>AI providers</h3>
             <p>Install and sign in to each CLI in your terminal. Dayboard uses its default model and permissions.</p>

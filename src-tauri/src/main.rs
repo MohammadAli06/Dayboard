@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod chat;
+mod routes;
 use chrono::{TimeZone, Utc};
 use dayboard_core::{
     model::{Actor, Command, ImportSummary, Response, WakeupKind},
@@ -23,7 +24,11 @@ async fn dispatch(
 ) -> Result<Response, String> {
     let is_read = matches!(
         command,
-        Command::PingDb
+        Command::ListPlaces
+            | Command::ListDepartures
+            | Command::ParseReminder { .. }
+            | Command::PreviewDeparture { .. }
+            | Command::PingDb
             | Command::Snapshot { .. }
             | Command::ParseQuickAdd { .. }
             | Command::PlanDay { .. }
@@ -426,6 +431,11 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, event| { if event.state() == ShortcutState::Pressed { show(app, "capture"); } }).build())
         .invoke_handler(tauri::generate_handler![
             dispatch,
+            routes::google_routes_status,
+            routes::set_google_routes_key,
+            routes::clear_google_routes_key,
+            routes::refresh_travel_estimate,
+            routes::open_maps_directions,
             chat::ask_provider,
             start_voice_typing,
             open_in_vscode,
@@ -440,12 +450,16 @@ fn main() {
             core.execute(Command::Rollover { dry_run: false }, Actor::Ui, Utc::now())?;
             rolling_backup(&core, &data);
             let settings = core.settings()?;
+            let pending = core.reminders()?.iter().any(|r| r.pending);
             let remaining = core.today_count(Utc::now()).unwrap_or(0);
             let changed = Arc::new(tokio::sync::Notify::new());
             app.manage(State {core: tokio::sync::Mutex::new(core), changed: changed.clone(), data_dir: data.clone()});
             // Bundled pages can invoke dispatch immediately, even during setup.
             for window in &app.config().app.windows {
                 tauri::WebviewWindowBuilder::from_config(app, window)?.build()?;
+            }
+            if pending {
+                if let Some(w) = app.get_webview_window("alerts") { w.show()?; }
             }
             let open = tauri::menu::MenuItem::with_id(app, "open", "Open Dayboard", true, None::<&str>)?;
             let capture = tauri::menu::MenuItem::with_id(app, "capture", "Quick capture", true, None::<&str>)?;
@@ -500,44 +514,42 @@ fn main() {
                     let delay = (wake - Utc::now()).to_std().unwrap_or_default();
                     tokio::select! { _ = changed.notified() => continue, _ = tokio::time::sleep(delay) => {} }
                     let now = Utc::now();
-                    let due = {
-                        let state = handle.state::<State>();
-                        let core = state.core.lock().await;
-                        match core.next_wakeup() { Ok(Some(wakeup)) if wakeup.at <= now => Some(wakeup), _ => None }
-                    };
+
+                    let state = handle.state::<State>();
                     let mut storage_failed = false;
-                    if let Some(wakeup) = due {
-                        // Deliver outside the lock: notification and tray work can
-                        // block on the UI thread, which must stay free to run commands.
-                        let title = match wakeup.kind {
-                            WakeupKind::Task => "Time for your task",
-                            WakeupKind::Schedule => "Coming up",
-                            WakeupKind::Exam => "Exam reminder",
+                    let mut core = state.core.lock().await;
+                    let due = core.wakeup_at(now).ok().flatten().filter(|w| w.at <= now);
+                    if let Some(w) = due {
+                        // Claim under the lock, then release it before any OS or HTTP work.
+                        let refresh = w.kind == WakeupKind::TravelRefresh;
+                        let saved = if refresh {
+                            core.mark_wakeup_delivered(&w, now)
+                        } else {
+                            core.deliver_alert(&w, now)
                         };
-                        let shown = handle.notification().builder().title(title).body(&wakeup.title).show();
-                        let mut notice = None;
-                        let state = handle.state::<State>();
-                        let mut core = state.core.lock().await;
-                        match shown {
-                            Ok(()) => {
-                                let saved = match wakeup.kind {
-                                    WakeupKind::Task => core.mark_reminded(&wakeup.entity_id, now),
-                                    _ => core.mark_wakeup_delivered(&wakeup, now),
-                                };
-                                if let Err(e) = saved { storage_failed = true; notice = Some(format!("Could not save reminder state: {e}")); }
+                        drop(core);
+                        if let Err(e) = saved {
+                            storage_failed = true;
+                            let _ = handle.emit("dayboard:error", format!("Could not save alert: {e}"));
+                        } else if refresh {
+                            let app = handle.clone();
+                            tauri::async_runtime::spawn(async move {
+                                if let Err(e) = routes::live(&app, &w.entity_id).await {
+                                    let _ = app.emit("dayboard:error", e);
+                                }
+                            });
+                        } else {
+                            if let Some(window) = handle.get_webview_window("alerts") {
+                                let _ = window.show();
+                                let _ = window.unminimize();
+                                let _ = window.emit("dayboard:shown", ());
                             }
-                            Err(e) => {
-                                eprintln!("Notification unavailable: {e}");
-                                let saved = match wakeup.kind {
-                                    WakeupKind::Task => core.mark_reminder_failed(&wakeup.entity_id, now),
-                                    _ => core.mark_wakeup_delivered(&wakeup, now),
-                                };
-                                if saved.is_err() { storage_failed = true; }
-                                notice = Some("A reminder could not be delivered. Check OS notification permissions, then reschedule the task to retry.".to_string());
+                            if handle.notification().builder().title("Dayboard reminder").body(&w.title).show().is_err() {
+                                let _ = handle.emit("dayboard:error", "System notifications unavailable. Your alert is in Reminders.");
                             }
                         }
+                    } else {
                         drop(core);
-                        if let Some(message) = notice { let _ = handle.emit("dayboard:error", message); }
                     }
                     let remaining = {
                         let state = handle.state::<State>();

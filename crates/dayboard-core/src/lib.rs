@@ -4,6 +4,8 @@ pub mod model;
 pub mod parser;
 pub mod planner;
 pub mod schedule;
+mod travel;
+mod travel_import;
 pub mod updates;
 use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc};
 use chrono_tz::Tz;
@@ -528,6 +530,7 @@ impl Core {
             M::up(include_str!("schema_v4.sql")),
             M::up(include_str!("schema_v5.sql")),
             M::up(include_str!("schema_v6.sql")),
+            M::up(include_str!("schema_v7.sql")),
         ])
         .to_latest(&mut conn)?;
         ensure_default_term(&mut conn)?;
@@ -741,6 +744,18 @@ impl Core {
             .map_err(|_| Error::Validation("Invalid IANA timezone".into()))?;
         let today = now.with_timezone(&tz).date_naive();
         match command {
+            c @ (Command::SavePlace { .. }
+            | Command::ListPlaces
+            | Command::DeletePlace { .. }
+            | Command::SaveDeparture { .. }
+            | Command::DeleteDeparture { .. }
+            | Command::ListDepartures
+            | Command::SetTravelEstimate { .. }
+            | Command::SetDepartureMode { .. }
+            | Command::CreateReminders { .. }
+            | Command::ReminderAction { .. }
+            | Command::ParseReminder { .. }
+            | Command::PreviewDeparture { .. }) => self.travel_command(c, actor, now, tz),
             Command::ApplyDraft(draft) => {
                 let count = draft.tasks.len()
                     + draft
@@ -949,7 +964,24 @@ impl Core {
                     })
                     .cloned()
                     .collect();
+                let upcoming_departures = self.trips(today, tz)?;
                 Ok(Response::Snapshot(Box::new(Snapshot {
+                    places: self.places()?,
+                    departures: self.departures()?,
+                    travel_estimates: self.travel_estimates()?,
+                    reminders: self.reminders()?,
+                    today_departures: upcoming_departures
+                        .iter()
+                        .filter(|x| {
+                            x.leave_utc
+                                .unwrap_or(x.arrive_utc)
+                                .with_timezone(&tz)
+                                .date_naive()
+                                == today
+                        })
+                        .cloned()
+                        .collect(),
+                    upcoming_departures,
                     recurrence_previews: recurrence_previews(&tasks, today),
                     capacity: planner::capacity(
                         &all,
@@ -2482,6 +2514,11 @@ impl Core {
     }
     pub fn export_bundle(&self) -> Result<ExportBundle> {
         Ok(ExportBundle {
+            places: self.load_all_rows("places")?,
+            departures: self.load_all_rows("departures")?,
+            travel_estimates: self.load_all_rows("travel_estimates")?,
+            reminders: self.load_all_rows("reminders")?,
+
             format: "dayboard-export".into(),
             version: 1,
             exported_at: Utc::now(),
@@ -2635,6 +2672,54 @@ impl Core {
                 ));
             }
         }
+        let places = self.places()?;
+        if !places.is_empty() {
+            out.push_str("\n## Places and weekly departures\n");
+            let name = |id: &str| {
+                places
+                    .iter()
+                    .find(|p| p.id == id)
+                    .map_or("Unknown", |p| p.name.as_str())
+            };
+            for p in &places {
+                out.push_str(&format!("\n- {} — {}", p.name, p.address));
+            }
+            for d in self.departures()? {
+                let days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(i, day)| (d.weekdays & (1 << i) != 0).then_some(day))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                out.push_str(&format!(
+                    "\n- {} · {} → {} by {} ({:?}, {}){}",
+                    d.title,
+                    name(&d.origin_place_id),
+                    name(&d.destination_place_id),
+                    d.arrive_time,
+                    d.mode,
+                    days,
+                    if d.active { "" } else { " · paused" }
+                ));
+            }
+            for e in self.travel_estimates()? {
+                out.push_str(&format!(
+                    "\n- {} → {} · {:?} · {} min",
+                    name(&e.origin_place_id),
+                    name(&e.destination_place_id),
+                    e.mode,
+                    e.duration_min
+                ));
+            }
+            out.push('\n');
+        }
+        let reminders = self.reminders()?;
+        if !reminders.is_empty() {
+            out.push_str("\n## Reminders\n\n");
+            for r in reminders {
+                out.push_str(&format!("- {} · {}\n", r.title, r.at.to_rfc3339()));
+            }
+        }
         Ok(out)
     }
     fn row_exists(tx: &Transaction<'_>, table: &str, id: &str) -> Result<bool> {
@@ -2712,6 +2797,7 @@ impl Core {
         }
         let tx = self.conn.transaction()?;
         let mut summary = ImportSummary::default();
+        Self::import_travel(&tx, &bundle, now, &mut summary)?;
         for task in &bundle.tasks {
             if Self::row_exists(&tx, "tasks", &task.id)? {
                 summary.skipped += 1;

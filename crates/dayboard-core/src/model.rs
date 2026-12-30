@@ -446,6 +446,9 @@ pub struct UndoOutcome {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum WakeupKind {
+    Departure,
+    TravelRefresh,
+    Reminder,
     Task,
     Schedule,
     Exam,
@@ -460,6 +463,7 @@ pub struct Wakeup {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ImportSummary {
+    pub travel_records: usize,
     #[serde(default)]
     pub tasks: usize,
     #[serde(default)]
@@ -501,6 +505,15 @@ pub struct ImportSummary {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExportBundle {
+    #[serde(default)]
+    pub places: Vec<Place>,
+    #[serde(default)]
+    pub departures: Vec<Departure>,
+    #[serde(default)]
+    pub travel_estimates: Vec<TravelEstimate>,
+    #[serde(default)]
+    pub reminders: Vec<Reminder>,
+
     pub format: String,
     pub version: u32,
     pub exported_at: DateTime<Utc>,
@@ -567,6 +580,10 @@ pub struct Settings {
     #[serde(default)]
     pub voice_typing: bool,
     #[serde(default)]
+    pub google_routes_enabled: bool,
+    #[serde(default)]
+    pub travel_live_refresh: bool,
+    #[serde(default)]
     pub providers: Vec<Provider>,
     pub timezone: String,
     pub max_tasks: u32,
@@ -602,6 +619,8 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             voice_typing: false,
+            google_routes_enabled: false,
+            travel_live_refresh: false,
             providers: vec![],
             timezone: "UTC".into(),
             max_tasks: 8,
@@ -659,6 +678,71 @@ pub struct TaskEdit {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "command", content = "input", rename_all = "snake_case")]
 pub enum Command {
+    SavePlace {
+        id: Option<String>,
+        name: String,
+        address: String,
+        is_home: bool,
+        notes: String,
+    },
+    DeletePlace {
+        id: String,
+        dry_run: bool,
+    },
+    ListPlaces,
+    SaveDeparture {
+        id: Option<String>,
+        origin_place_id: String,
+        destination_place_id: String,
+        #[serde(default)]
+        mode: TravelMode,
+        title: String,
+        weekdays: u32,
+        arrive_time: String,
+        end_time: Option<String>,
+        buffer_min: u32,
+        remind: bool,
+        active: bool,
+        notes: String,
+    },
+    DeleteDeparture {
+        id: String,
+        dry_run: bool,
+    },
+    ListDepartures,
+    SetDepartureMode {
+        id: String,
+        mode: TravelMode,
+    },
+    SetTravelEstimate {
+        origin_place_id: String,
+        destination_place_id: String,
+        #[serde(default)]
+        mode: TravelMode,
+        duration_min: u32,
+    },
+    CreateReminders {
+        title: String,
+        times: Vec<String>,
+        task_id: Option<String>,
+    },
+    ReminderAction {
+        id: String,
+        snooze_min: Option<u32>,
+        dry_run: bool,
+    },
+    ParseReminder {
+        text: String,
+    },
+    PreviewDeparture {
+        origin_place_id: String,
+        destination_place_id: String,
+        #[serde(default)]
+        mode: TravelMode,
+        arrive_time: String,
+        buffer_min: u32,
+        weekdays: u32,
+    },
     ApplyDraft(Draft),
     PingDb,
     Snapshot {
@@ -992,6 +1076,12 @@ pub struct RecurrencePreview {
 }
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Snapshot {
+    pub places: Vec<Place>,
+    pub departures: Vec<Departure>,
+    pub travel_estimates: Vec<TravelEstimate>,
+    pub reminders: Vec<Reminder>,
+    pub today_departures: Vec<DepartureOccurrence>,
+    pub upcoming_departures: Vec<DepartureOccurrence>,
     pub recurrence_previews: Vec<RecurrencePreview>,
     pub tasks: Vec<Task>,
     pub settings: Settings,
@@ -1027,6 +1117,14 @@ pub struct Snapshot {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", content = "data", rename_all = "snake_case")]
 pub enum Response {
+    Place(Place),
+    Places(Vec<Place>),
+    Departure(Departure),
+    Departures(Vec<Departure>),
+    TravelEstimate(TravelEstimate),
+    Reminders(Vec<Reminder>),
+    Reminder(Reminder),
+    DeparturePreview(Option<DateTime<Utc>>),
     Pong(String),
     Snapshot(Box<Snapshot>),
     Parsed(ParsedTask),
@@ -1092,4 +1190,112 @@ pub struct ChatReply {
 pub struct ChatRequest {
     pub provider: Provider,
     pub conversation: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct Place {
+    pub id: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub deleted_at: Option<DateTime<Utc>>,
+    pub name: String,
+    pub address: String,
+    pub is_home: bool,
+    pub notes: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct Departure {
+    pub id: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub deleted_at: Option<DateTime<Utc>>,
+    pub origin_place_id: String,
+    pub destination_place_id: String,
+    #[serde(default)]
+    pub mode: TravelMode,
+    pub title: String,
+    pub weekdays: u32,
+    pub arrive_time: String,
+    pub end_time: Option<String>,
+    pub buffer_min: u32,
+    pub remind: bool,
+    pub active: bool,
+    pub notes: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct TravelEstimate {
+    pub id: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub deleted_at: Option<DateTime<Utc>>,
+    pub origin_place_id: String,
+    pub destination_place_id: String,
+    #[serde(default)]
+    pub mode: TravelMode,
+    pub duration_min: u32,
+    pub source: EstimateSource,
+    pub traffic: TrafficBasis,
+    pub distance_m: Option<u32>,
+    pub static_duration_min: Option<u32>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct Reminder {
+    pub id: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub deleted_at: Option<DateTime<Utc>>,
+    pub title: String,
+    pub at: DateTime<Utc>,
+    pub pending: bool,
+    pub task_id: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct DepartureOccurrence {
+    pub departure_id: String,
+    pub title: String,
+    pub date: NaiveDate,
+    pub arrive_utc: DateTime<Utc>,
+    pub leave_utc: Option<DateTime<Utc>>,
+    pub end_utc: Option<DateTime<Utc>>,
+    pub travel_min: Option<u32>,
+    pub buffer_min: u32,
+    pub origin_place_id: String,
+    pub destination_place_id: String,
+    #[serde(default)]
+    pub mode: TravelMode,
+}
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Default,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum TravelMode {
+    #[default]
+    Bicycle,
+    Car,
+}
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum EstimateSource {
+    Manual,
+    GoogleRoutes,
+}
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum TrafficBasis {
+    Manual,
+    Static,
+    Live,
+    Predicted,
 }

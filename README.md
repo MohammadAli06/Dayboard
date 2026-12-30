@@ -174,3 +174,19 @@ In **Preferences > Providers**, enable a chat provider and **Allow Windows voice
 Windows uses its configured microphone and active input language (Win+Space to switch). Check Windows privacy settings for Microphone and Speech if blocked. Windows may send audio to Microsoft and require internet access. Dayboard receives text and stores no audio. Turning off the Dayboard preference prevents future launches from its button. Windows controls any active session.
 
 [Windows voice typing help](https://support.microsoft.com/en-us/accessibility/windows/use-voice-typing-to-talk-instead-of-type-on-your-pc)
+
+## Reminders and travel
+
+Open **Reminders**, enter a title and time, then select **Add another time** for each additional alert. To link alerts to a task, choose it in the form or use **Save & add reminders** in its editor. The task's regular notification still uses the time block first, then the due time if no block exists. Completing a task hides its linked alerts.
+
+Keep Dayboard running in the tray. When an alert fires, use the Dayboard popup to snooze for 5, 10, 30 or a custom number of minutes. **Dismiss** clears only that alert. Closing the popup leaves it available in Reminders. Restarting restores pending alerts.
+
+In **AI Chat**, try “Remind me to leave for the dentist tomorrow at 4 PM” or “Remind me to stretch in 15 minutes”. Review the local date, time and timezone, then select **Save reminder**. These English requests beginning with “Remind me” use a local parser and work without a provider. For an exact date use YYYY-MM-DD.
+
+Under **Places**, save Home, add a destination, pick weekdays and set an arrival time. Bike is the default. Save separate travel minutes for Bike and Car. Dayboard subtracts those minutes and your buffer from arrival to show **Leaving today** and schedule the alert. Without an estimate there is no leave alert. **Google Maps** opens directions in your browser and shares the selected addresses and mode with Google. Saved addresses are included in local exports.
+
+### Optional Google Routes on Windows
+
+Open **Places → Google Routes API key** or **Preferences → Travel**. Paste your key and select **Save key** to store it in Windows Credential Manager. You can replace or remove it here. No .env file or source edit is needed. Enable Google Routes and select **Save preferences**. Use a key with the Routes API enabled and restricted to that API, or a supported [Maps Demo Key](https://developers.google.com/maps/documentation/javascript/demo-key). Google lists 100 requests per day per supported API for demo keys. Check current daily limits, monthly allowances and billing in Google Cloud for your project. Key changes take effect immediately. If the credential store is unavailable, use manual estimates.
+
+**Refresh time** sends the origin, destination and travel mode to Google. Car refreshes can include the next known departure time for predicted traffic. The separate pre-trip option requests live traffic once about 15 minutes before each estimated car departure with reminders enabled. A failed request keeps the cached estimate. Both options start off. No GPS or continuous tracking is used.

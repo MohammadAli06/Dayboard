@@ -1112,12 +1112,15 @@ impl Core {
     }
 
     pub fn next_wakeup(&self) -> Result<Option<Wakeup>> {
+        self.wakeup_at(Utc::now())
+    }
+    pub fn wakeup_at(&self, now: DateTime<Utc>) -> Result<Option<Wakeup>> {
         let settings = self.settings()?;
         let tz: Tz = settings
             .timezone
             .parse()
             .map_err(|_| Error::Validation("Invalid IANA timezone".into()))?;
-        let today = Utc::now().with_timezone(&tz).date_naive();
+        let today = now.with_timezone(&tz).date_naive();
         let mut candidates: Vec<Wakeup> = self
             .tasks()?
             .into_iter()
@@ -1195,6 +1198,61 @@ impl Core {
                 });
             }
         }
+
+        for r in self.reminders()?.into_iter().filter(|r| !r.pending) {
+            candidates.push(Wakeup {
+                kind: WakeupKind::Reminder,
+                at: r.at,
+                title: r.title,
+                key: r.id.clone(),
+                entity_id: r.id,
+            })
+        }
+        let rules = self.departures()?;
+        for trip in self.trips(today, tz)? {
+            let Some(at) = trip.leave_utc else { continue };
+            let Some(d) = rules.iter().find(|d| d.id == trip.departure_id && d.remind) else {
+                continue;
+            };
+            let key = format!("{}:{}", d.id, trip.date);
+            if at < d.created_at
+                || at < now - Duration::hours(2)
+                || self.reminder_delivered("departure", &key)?
+            {
+                continue;
+            }
+            if settings.google_routes_enabled
+                && settings.travel_live_refresh
+                && d.mode == TravelMode::Car
+                && !self.reminder_delivered("travel_refresh", &key)?
+                && at > now
+            {
+                candidates.push(Wakeup {
+                    kind: WakeupKind::TravelRefresh,
+                    at: at - Duration::minutes(15),
+                    title: d.title.clone(),
+                    key: key.clone(),
+                    entity_id: d.id.clone(),
+                })
+            }
+            candidates.push(Wakeup {
+                kind: WakeupKind::Departure,
+                at,
+                title: format!(
+                    "Leave now for {} · {} min by {} · arrive by {}",
+                    d.title,
+                    trip.travel_min.unwrap(),
+                    if d.mode == TravelMode::Car {
+                        "car"
+                    } else {
+                        "bike"
+                    },
+                    d.arrive_time
+                ),
+                key,
+                entity_id: d.id.clone(),
+            })
+        }
         Ok(candidates.into_iter().min_by_key(|wakeup| wakeup.at))
     }
     fn reminder_delivered(&self, entity: &str, key: &str) -> Result<bool> {
@@ -1205,11 +1263,87 @@ impl Core {
         )?;
         Ok(exists != 0)
     }
+
+    pub fn deliver_alert(&mut self, w: &Wakeup, now: DateTime<Utc>) -> Result<()> {
+        use crate::travel;
+        let old = if w.kind == WakeupKind::Reminder {
+            Some(self.load_one::<Reminder>(
+                "SELECT data FROM reminders WHERE id=?1 AND deleted=0",
+                &w.entity_id,
+                "reminder",
+            )?)
+        } else {
+            None
+        };
+        let task = if w.kind == WakeupKind::Task {
+            Some(self.task(&w.entity_id)?)
+        } else {
+            None
+        };
+        let mut r = old.clone().unwrap_or_else(|| {
+            travel::reminder(
+                w.title.clone(),
+                w.at,
+                now,
+                task.as_ref().map(|t| t.id.clone()),
+            )
+        });
+        r.pending = true;
+        r.updated_at = now;
+        let tx = self.conn.transaction()?;
+        if let Some(before) = task {
+            let mut t = before.clone();
+            t.reminded_at = Some(now);
+            Self::persist(&tx, &t)?;
+            Self::event(
+                &tx,
+                Actor::Ui,
+                "task",
+                "reminder_delivered",
+                &t.id,
+                Some(&before),
+                Some(&t),
+                now,
+            )?
+        } else if old.is_none() {
+            let entity = match w.kind {
+                WakeupKind::Schedule => "schedule_occurrence",
+                WakeupKind::Exam => "academic_event",
+                WakeupKind::Departure => "departure",
+                _ => return Err(Error::Validation("Invalid alert".into())),
+            };
+            Self::event(
+                &tx,
+                Actor::Ui,
+                entity,
+                "reminder_delivered",
+                &w.key,
+                None,
+                Some(w),
+                now,
+            )?
+        }
+        travel::store(
+            &tx,
+            "reminders",
+            &r.id,
+            old.as_ref(),
+            &r,
+            false,
+            Actor::Ui,
+            now,
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
     pub fn mark_wakeup_delivered(&mut self, wakeup: &Wakeup, now: DateTime<Utc>) -> Result<()> {
         let entity = match wakeup.kind {
             WakeupKind::Task => "task",
             WakeupKind::Schedule => "schedule_occurrence",
             WakeupKind::Exam => "academic_event",
+            WakeupKind::Departure => "departure",
+            WakeupKind::TravelRefresh => "travel_refresh",
+            WakeupKind::Reminder => "reminder",
         };
         self.event_payload(
             Actor::Ui,
